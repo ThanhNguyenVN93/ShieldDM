@@ -357,6 +357,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void SetToast(string msg) => ToastMessage = msg;
 
+    public void SetSpeedLimitKb(int kb)
+    {
+        Options.SpeedLimitKbPerSec = Math.Max(0, kb);
+        SaveOptions();
+        SetToast(kb <= 0 ? "Speed Limiter: Unlimited" : $"Speed Limiter set to {kb} KB/s");
+    }
+
+    public void SortDownloads(string by)
+    {
+        var sorted = by switch
+        {
+            "size" => FilteredDownloads.OrderByDescending(d => d.TotalBytes).ToList(),
+            "status" => FilteredDownloads.OrderBy(d => d.State).ThenBy(d => d.FileName).ToList(),
+            _ => FilteredDownloads.OrderBy(d => d.FileName, StringComparer.OrdinalIgnoreCase).ToList()
+        };
+        FilteredDownloads.Clear();
+        foreach (var d in sorted) FilteredDownloads.Add(d);
+    }
+
     public (string FileName, string SavePath, string Sha256)? FindCompletedByUrl(string url) => _db.FindCompletedByUrl(url);
 
     public void ApplyScheduledBandwidthProfile()

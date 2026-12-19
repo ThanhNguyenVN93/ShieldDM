@@ -2,39 +2,59 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="ShieldDM.Views.AboutWindow"
         Title="About ShieldDM"
-        Width="460" Height="310"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="440" Height="455"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
         Background="{DynamicResource AppBgBrush}">
 
-  <DockPanel Margin="16">
-    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-        <Button Name="CheckUpdateBtn" Content="Check for Updates" Click="OnCheckUpdatesClick"/>
-        <TextBlock Name="UpdateStatusText" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
-      </StackPanel>
-      <Button Grid.Column="1" Content="Close" Width="90" IsDefault="True" Click="OnCloseClick"/>
-    </Grid>
+  <DockPanel Margin="16,14">
+    <!-- Bottom Close Button Centered -->
+    <Button DockPanel.Dock="Bottom" Content="Close" Width="96" HorizontalAlignment="Center" Margin="0,10,0,0" IsDefault="True" IsCancel="True" Click="OnCloseClick"/>
 
     <StackPanel Spacing="10">
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <Border Background="#0F766E" CornerRadius="8" Width="44" Height="44">
-          <TextBlock Text="🛡" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="ShieldDM 1.0" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-          <TextBlock Text="IDM Classic UX + Dynamic Segmentation + Windows AV Shield" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
-        </StackPanel>
-      </StackPanel>
+      <!-- Header: Icon + Name + Version + Check for Update -->
+      <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto,Auto">
+        <Image Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Source="avares://ShieldDM/Assets/shielddm.png" Width="46" Height="46" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="0" Grid.Column="1" Text="ShieldDM" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+        <TextBlock Grid.Row="1" Grid.Column="1" Name="VersionText" Text="Version: 1.0.3 Full (Open Source)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+        <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Name="CheckUpdateBtn" Content="Check for Update" Width="170" HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnCheckUpdatesClick"/>
+      </Grid>
 
-      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="12">
-        <StackPanel Spacing="5">
-          <TextBlock Text="• UI Framework: .NET 8 + Avalonia UI (Cross-platform / Native Windows)" FontSize="12"/>
-          <TextBlock Text="• Engine: Dynamic Work-Stealing + RandomAccess I/O + MonoTorrent" FontSize="12"/>
-          <TextBlock Text="• Security: IAttachmentExecute (MotW ZoneId=3) + AMSI + MpCmdRun" FontSize="12"/>
-          <TextBlock Text="• Storage: SQLite &amp; config inside hidden .shielddm\ folder" FontSize="12"/>
+      <TextBlock Name="UpdateStatusText" FontSize="11.5" Foreground="#2563EB" HorizontalAlignment="Center" TextWrapping="Wrap" IsVisible="False"/>
+
+      <!-- License / Edition Info Box -->
+      <Border BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="4" Padding="10,8" Background="{DynamicResource SurfaceBrush}">
+        <StackPanel Spacing="3">
+          <TextBlock Text="This product is licensed under MIT Open Source:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+          <TextBlock Name="LicenseUserText" Text="Licensed to: Local User (Lifetime Free)" FontSize="12"/>
+          <TextBlock Text="Active Shield: MotW (ZoneId=3) + AMSI + Defender + SHA-256" FontSize="12"/>
+          <TextBlock Text="Repository: ThanhNguyenVN93/ShieldDM" FontSize="12"/>
         </StackPanel>
       </Border>
+
+      <!-- Scrollable Notice Box -->
+      <Border BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="2" Background="{DynamicResource SurfaceAltBrush}" Height="82">
+        <ScrollViewer Padding="8,6">
+          <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}"
+                     Text="Notice: ShieldDM is free, open-source software distributed under the MIT License. Multi-threaded HTTP/3 acceleration, Torrent (MonoTorrent), HLS/DASH muxing, and Windows AV post-download scanning are included without restrictions. Always verify downloaded executables before running."/>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Clickable Links + Copyright -->
+      <StackPanel Spacing="4" Margin="0,2,0,0">
+        <Grid ColumnDefinitions="105,*">
+          <TextBlock Grid.Column="0" Text="Home Site:" FontSize="12"/>
+          <Button Grid.Column="1" Content="https://github.com/ThanhNguyenVN93/ShieldDM" Click="OnOpenHomeClick"
+                  Background="Transparent" BorderThickness="0" Padding="0" Foreground="#2563EB" Cursor="Hand" FontSize="12" HorizontalAlignment="Left"/>
+        </Grid>
+        <Grid ColumnDefinitions="105,*">
+          <TextBlock Grid.Column="0" Text="Support / Issues:" FontSize="12"/>
+          <Button Grid.Column="1" Content="github.com/ThanhNguyenVN93/ShieldDM/issues" Click="OnOpenSupportClick"
+                  Background="Transparent" BorderThickness="0" Padding="0" Foreground="#2563EB" Cursor="Hand" FontSize="12" HorizontalAlignment="Left"/>
+        </Grid>
+        <TextBlock Text="Copyright © 2026 ShieldDM Contributors. All rights reserved." FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+      </StackPanel>
     </StackPanel>
   </DockPanel>
 </Window>
