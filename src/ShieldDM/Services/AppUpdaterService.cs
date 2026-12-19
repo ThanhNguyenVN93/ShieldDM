@@ -165,8 +165,23 @@ public sealed class AppUpdaterService
 
     public static string StagingRootDir => Path.Combine(Path.GetTempPath(), "ShieldDM_Update");
 
-    public static bool IsUpdateStagedReady() =>
-        File.Exists(Path.Combine(StagingRootDir, "extracted", "ShieldDM.exe"));
+    public static bool IsUpdateStagedReady()
+    {
+        string stagedExe = Path.Combine(StagingRootDir, "extracted", "ShieldDM.exe");
+        if (!File.Exists(stagedExe)) return false;
+        try
+        {
+            var vi = FileVersionInfo.GetVersionInfo(stagedExe);
+            if (Version.TryParse(vi.FileVersion, out var stagedVer))
+            {
+                if (stagedVer > CurrentVersion) return true;
+            }
+            // Stale staging from an already-installed or older version -> clean up
+            try { Directory.Delete(StagingRootDir, true); } catch { }
+        }
+        catch { }
+        return false;
+    }
 
     public async Task RunBackgroundCheckAndStageAsync(
         AppPathsService paths,
@@ -222,6 +237,7 @@ public sealed class AppUpdaterService
                 Get-ChildItem -Path $target -File | Where-Object { $_.Extension -in ".exe", ".dll", ".json" } | Copy-Item -Destination $backup -Force
                 Copy-Item -Path "$src\*" -Destination $target -Recurse -Force
                 Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue
+                Remove-Item -Recurse -Force "{{StagingRootDir}}" -ErrorAction SilentlyContinue
             } catch {
                 if (Test-Path $backup) {
                     Copy-Item -Path "$backup\*" -Destination $target -Force -ErrorAction SilentlyContinue
