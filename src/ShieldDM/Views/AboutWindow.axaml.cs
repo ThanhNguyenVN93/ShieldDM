@@ -12,6 +12,11 @@ public partial class AboutWindow : Window
     public AboutWindow()
     {
         InitializeComponent();
+        if (AppUpdaterService.IsUpdateStagedReady())
+        {
+            CheckUpdateBtn.Content = "Install Ready Update";
+            UpdateStatusText.Text = "A verified update is staged and ready to install.";
+        }
     }
 
     private async void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)
@@ -19,16 +24,25 @@ public partial class AboutWindow : Window
         CheckUpdateBtn.IsEnabled = false;
         try
         {
+            if (AppUpdaterService.IsUpdateStagedReady() && _pendingUpdate is null)
+            {
+                UpdateStatusText.Text = "Applying staged update & restarting...";
+                AppUpdaterService.LaunchSwapScriptAndExit(
+                    Path.Combine(AppUpdaterService.StagingRootDir, "extracted"),
+                    AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+                Environment.Exit(0);
+                return;
+            }
+
             if (_pendingUpdate is not null && _pendingUpdate.UpdateAvailable)
             {
                 UpdateStatusText.Text = $"Downloading {_pendingUpdate.LatestVersion}...";
-                string staging = Path.Combine(Path.GetTempPath(), "ShieldDM_Update");
-                bool staged = await _updater.DownloadAndStageUpdateAsync(_pendingUpdate, staging);
+                bool staged = await _updater.DownloadAndStageUpdateAsync(_pendingUpdate, AppUpdaterService.StagingRootDir);
                 if (staged)
                 {
                     UpdateStatusText.Text = "Applying update & restarting...";
                     AppUpdaterService.LaunchSwapScriptAndExit(
-                        Path.Combine(staging, "extracted"),
+                        Path.Combine(AppUpdaterService.StagingRootDir, "extracted"),
                         AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
                     Environment.Exit(0);
                     return;

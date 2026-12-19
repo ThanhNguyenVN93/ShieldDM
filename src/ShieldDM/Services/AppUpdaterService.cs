@@ -163,6 +163,47 @@ public sealed class AppUpdaterService
         return File.Exists(Path.Combine(extractDir, "ShieldDM.exe"));
     }
 
+    public static string StagingRootDir => Path.Combine(Path.GetTempPath(), "ShieldDM_Update");
+
+    public static bool IsUpdateStagedReady() =>
+        File.Exists(Path.Combine(StagingRootDir, "extracted", "ShieldDM.exe"));
+
+    public async Task RunBackgroundCheckAndStageAsync(
+        AppPathsService paths,
+        Action<string> notifyToast,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            string stampFile = Path.Combine(paths.DataDirectory, "app_update_stamp.txt");
+            if (File.Exists(stampFile) &&
+                DateTime.TryParse(File.ReadAllText(stampFile).Trim(), out var lastCheck) &&
+                (DateTime.UtcNow - lastCheck).TotalHours < 24)
+            {
+                return;
+            }
+
+            File.WriteAllText(stampFile, DateTime.UtcNow.ToString("O"));
+            var res = await CheckForUpdateAsync(ct);
+            if (res is null || !res.UpdateAvailable) return;
+
+            notifyToast($"ShieldDM {res.LatestVersion} available — staging update...");
+            bool staged = await DownloadAndStageUpdateAsync(res, StagingRootDir, ct);
+            if (staged)
+            {
+                notifyToast($"ShieldDM {res.LatestVersion} ready! Open About -> Install to restart.");
+            }
+            else
+            {
+                notifyToast($"ShieldDM {res.LatestVersion} available — open About -> Check for Updates.");
+            }
+        }
+        catch
+        {
+            // Silent fallback: never crash app startup on background update check
+        }
+    }
+
     public static void LaunchSwapScriptAndExit(string extractedDir, string targetAppDir)
     {
         if (!OperatingSystem.IsWindows()) return;
