@@ -17,7 +17,7 @@ public sealed class AppUpdaterService
     private readonly string _repoSlug;
     private readonly HttpClient _http;
 
-    public AppUpdaterService(string repoSlug = "shielddm/shielddm")
+    public AppUpdaterService(string repoSlug = "ThanhNguyenVN93/ShieldDM")
     {
         _repoSlug = repoSlug;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
