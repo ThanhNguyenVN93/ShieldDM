@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "ShieldDM Browser Integration",
+  "version": "1.0.0",
+  "description": "High-speed multi-threaded download capture & media sniffer for ShieldDM with post-download AV shield.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "downloads",
+    "cookies",
+    "webRequest",
+    "storage",
+    "contextMenus",
+    "nativeMessaging",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ShieldDM Capture & Media Sniffer",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["mse-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "shielddm@shielddm.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.DesktopToastWindow"
+        Title="ShieldDM Notification"
+        Width="360" Height="116"
+        Topmost="True"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False">
+
+  <Border Name="ToastCard"
+          CornerRadius="10"
+          Background="#F20F172A"
+          BorderBrush="#10B981"
+          BorderThickness="1.5"
+          Padding="12,10">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
+        <Image Source="avares://ShieldDM/Assets/shielddm.png" Width="20" Height="20" Margin="0,0,8,0"/>
+        <TextBlock Grid.Column="1" Name="HeaderText" Text="Download Complete • ✓ Clean"
+                   FontSize="12" FontWeight="Bold" Foreground="#6EE7B7" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Content="✕" FontSize="10" Padding="4,1" Background="Transparent"
+                Foreground="#94A3B8" Click="OnCloseClick"/>
+      </Grid>
+
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,6,0,0">
+        <Button Name="OpenFileBtn" Content="Open File" FontSize="11" Padding="8,3"
+                Background="#2563EB" Foreground="White" Click="OnOpenFileClick"/>
+        <Button Content="Open Folder" FontSize="11" Padding="8,3"
+                Background="#1E293B" Foreground="#E2E8F0" Click="OnOpenFolderClick"/>
+      </StackPanel>
+
+      <TextBlock Name="FileNameText" Text="example.mp4" FontSize="12" Foreground="#F1F5F9"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+  </Border>
+</Window>

@@ -1,0 +1,238 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:ShieldDM.Models"
+        x:Class="ShieldDM.Views.OptionsWindow"
+        x:DataType="m:AppOptions"
+        Title="ShieldDM Options"
+        Width="680" Height="540"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="12">
+    <!-- Bottom OK / Cancel -->
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="OK" Width="90" IsDefault="True" Click="OnOkClick" Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+      <Button Content="Cancel" Width="90" IsCancel="True" Click="OnCancelClick"/>
+    </StackPanel>
+
+    <!-- 2-Row IDM-Style 9-Tab Selector + Content -->
+    <DockPanel>
+      <!-- 2 Rows of Tabs -->
+      <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+        <!-- Row 1: Proxy / Socks, Sites Logins, Dial Up / VPN, Sounds -->
+        <UniformGrid Rows="1" Columns="4">
+          <RadioButton GroupName="OptsTab" Name="TabProxy" Content="Proxy / Socks" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabLogins" Content="Sites Logins" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabDialUp" Content="Dial Up / VPN" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabSounds" Content="Sounds" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+        </UniformGrid>
+        <!-- Row 2: General, File types, Save to, Downloads, Connection -->
+        <UniformGrid Rows="1" Columns="5">
+          <RadioButton GroupName="OptsTab" Name="TabGeneral" Content="General" Click="OnTabSelected" IsChecked="True" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabFileTypes" Content="File types" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabSaveTo" Content="Save to" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabDownloads" Content="Downloads" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+          <RadioButton GroupName="OptsTab" Name="TabConnection" Content="Connection" Click="OnTabSelected" Margin="2" HorizontalContentAlignment="Center"/>
+        </UniformGrid>
+      </StackPanel>
+
+      <!-- Tab Content Container -->
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="16">
+        <ScrollViewer>
+          <Panel>
+            <!-- 0: Proxy / Socks -->
+            <StackPanel Name="PanelProxy" IsVisible="False" Spacing="10">
+              <TextBlock Text="Proxy &amp; SOCKS5 Configuration" FontWeight="SemiBold" FontSize="14"/>
+              <TextBlock Text="Proxy Mode:" FontSize="12" Foreground="#475569"/>
+              <ComboBox SelectedItem="{Binding ProxyMode}" Width="280">
+                <x:String>Use system proxy settings</x:String>
+                <x:String>No proxy (Direct connection)</x:String>
+                <x:String>Manual HTTP / HTTPS Proxy</x:String>
+                <x:String>Manual SOCKS5 Proxy</x:String>
+                <x:String>Auto (PAC)</x:String>
+              </ComboBox>
+              <StackPanel Spacing="4" Margin="0,2,0,0">
+                <TextBlock Text="PAC File Path or URL (for Auto / PAC mode):" FontSize="12"/>
+                <TextBox Text="{Binding ProxyPacUrl}" Watermark="https://proxy.corp.local/proxy.pac or C:\proxy.pac"/>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,120" Margin="0,4,0,0">
+                <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,8,0">
+                  <TextBlock Text="Proxy Host / IP:" FontSize="12"/>
+                  <TextBox Text="{Binding ProxyHost}" Watermark="e.g. 127.0.0.1"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Port:" FontSize="12"/>
+                  <NumericUpDown Value="{Binding ProxyPort}" Minimum="1" Maximum="65535" FormatString="0"/>
+                </StackPanel>
+              </Grid>
+              <CheckBox IsChecked="{Binding UseSocks5}" Content="Route DNS lookups through SOCKS5 proxy"/>
+            </StackPanel>
+
+            <!-- 1: Sites Logins -->
+            <StackPanel Name="PanelLogins" IsVisible="False" Spacing="10">
+              <TextBlock Text="Sites &amp; Server Authentication" FontWeight="SemiBold" FontSize="14"/>
+              <TextBlock Text="Credentials stored encrypted inside hidden .shielddm\ vault." FontSize="12" Foreground="#64748B"/>
+              <TextBox Text="{Binding SavedLoginsSummary}" AcceptsReturn="True" Height="110" FontFamily="Consolas, monospace" FontSize="12"/>
+              <StackPanel Spacing="4" Margin="0,4,0,0">
+                <TextBlock Text="Netscape cookies.txt Path (optional, used by HTTP Engine, yt-dlp &amp; CLI --headless):" FontSize="12"/>
+                <TextBox Text="{Binding CookiesFilePath}" Watermark="C:\path\to\cookies.txt" FontFamily="Consolas, monospace" FontSize="11.5"/>
+              </StackPanel>
+              <TextBlock Text="Tip: Browser Extension also forwards multi-domain cookies &amp; Referrer via Native Messaging." FontSize="11.5" Foreground="#0369A1"/>
+            </StackPanel>
+
+            <!-- 2: Dial Up / VPN -->
+            <StackPanel Name="PanelDialUp" IsVisible="False" Spacing="10">
+              <TextBlock Text="Network Resilience &amp; VPN Handling" FontWeight="SemiBold" FontSize="14"/>
+              <CheckBox IsChecked="{Binding AutoReconnectOnDrop}" Content="Automatically resume downloads when VPN / network reconnects"/>
+              <CheckBox IsChecked="{Binding PauseWhenMetered}" Content="Pause non-essential queues on metered connections"/>
+            </StackPanel>
+
+            <!-- 3: Sounds -->
+            <StackPanel Name="PanelSounds" IsVisible="False" Spacing="10">
+              <TextBlock Text="Sound Notifications" FontWeight="SemiBold" FontSize="14"/>
+              <CheckBox IsChecked="{Binding PlaySoundOnComplete}" Content="Play chime when download completes"/>
+              <CheckBox IsChecked="{Binding PlaySoundOnAvThreat}" Content="Play urgent alert sound when AV detects malware / threat" FontWeight="SemiBold" Foreground="#B91C1C"/>
+              <CheckBox IsChecked="{Binding PlaySoundOnError}" Content="Play sound on connection error"/>
+            </StackPanel>
+
+            <!-- 4: General (Default) -->
+            <StackPanel Name="PanelGeneral" IsVisible="True" Spacing="10">
+              <TextBlock Text="General &amp; Browser Integration" FontWeight="SemiBold" FontSize="14"/>
+              <CheckBox IsChecked="{Binding LaunchAtStartup}" Content="Launch ShieldDM on Windows startup"/>
+              <CheckBox IsChecked="{Binding UseVietnameseUi}" Content="Use Vietnamese UI (Giao diện Tiếng Việt)"/>
+              <CheckBox IsChecked="{Binding MonitorClipboard}" Content="Monitor clipboard for download URLs &amp; magnet links"/>
+              <CheckBox IsChecked="{Binding PreventSleepWhileDownloading}" Content="Prevent Windows from sleeping during active downloads (SetThreadExecutionState)"/>
+
+              <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Padding="10" Margin="0,4">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Browser Extension Integration (Manifest V3 + Native Messaging)" FontWeight="SemiBold" FontSize="12.5"/>
+                  <CheckBox IsChecked="{Binding IntegrateChromeEdge}" Content="Google Chrome / Microsoft Edge / Brave (MV3 + MSE Hook)"/>
+                  <CheckBox IsChecked="{Binding IntegrateFirefox}" Content="Mozilla Firefox (MV3 + Media Sniffer)"/>
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="4" Padding="10">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <CheckBox IsChecked="{Binding PortableHiddenFolderMode}" Content="Portable Mode (store .shielddm\ hidden folder next to ShieldDM.exe)" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Name="BtnExportPortable" Content="Export Portable ZIP..." Click="OnExportPortableClick" Padding="10,5" Margin="8,0,0,0"/>
+                  </Grid>
+                  <TextBlock Text="{Binding DataDirectory, StringFormat='Active Data Path: {0}'}" FontSize="11.5" FontFamily="Consolas, monospace" Foreground="{DynamicResource TextMutedBrush}"/>
+                  <TextBlock Name="TxtPortableExportStatus" IsVisible="False" FontSize="11.5" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 5: File types -->
+            <StackPanel Name="PanelFileTypes" IsVisible="False" Spacing="10">
+              <TextBlock Text="Automatically Capture File Extensions" FontWeight="SemiBold" FontSize="14"/>
+              <TextBox Text="{Binding CapturedExtensions}" AcceptsReturn="True" TextWrapping="Wrap" Height="95" FontFamily="Consolas, monospace" FontSize="12"/>
+              <Grid ColumnDefinitions="Auto,*" Margin="0,4">
+                <TextBlock Text="Minimum auto-capture size (MB):" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <NumericUpDown Grid.Column="1" Value="{Binding MinAutoCaptureSizeMb}" Minimum="0" Maximum="10240" Width="120" HorizontalAlignment="Left" FormatString="0"/>
+              </Grid>
+              <TextBlock Text="Excluded Sites / Domains (one per line):" FontSize="12"/>
+              <TextBox Text="{Binding ExcludedSites}" AcceptsReturn="True" Height="80" FontFamily="Consolas, monospace" FontSize="12"/>
+            </StackPanel>
+
+            <!-- 6: Save to -->
+            <StackPanel Name="PanelSaveTo" IsVisible="False" Spacing="8">
+              <TextBlock Text="Default Save Directories by Category" FontWeight="SemiBold" FontSize="14"/>
+              <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,4">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Default:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding DefaultSaveFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Compressed:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CompressedFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Documents:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding DocumentsFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Music:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding MusicFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Programs:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ProgramsFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Video:" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding VideoFolder}" Margin="0,2"/>
+
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="Temp (.part):" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding TempDirectory}" Margin="0,6,0,2"/>
+              </Grid>
+            </StackPanel>
+
+            <!-- 7: Downloads (with Virus Checking Settings -> Edit...) -->
+            <StackPanel Name="PanelDownloads" IsVisible="False" Spacing="12">
+              <TextBlock Text="Download Dialogs &amp; Post-Download Security" FontWeight="SemiBold" FontSize="14"/>
+              <CheckBox IsChecked="{Binding ShowStartDownloadDialog}" Content="Show 'Add URL / Start Download' dialog"/>
+              <CheckBox IsChecked="{Binding ShowDownloadCompleteDialog}" Content="Show 'Download Complete' summary dialog"/>
+              <CheckBox IsChecked="{Binding SkipDeleteConfirmation}" Content="Skip delete confirmation dialog (don't ask when deleting)"/>
+              <CheckBox IsChecked="{Binding AutoUnpackWhenClean}" Content="Auto-unpack (.zip/.7z/.rar) ONLY after AV reports Clean"/>
+              <CheckBox IsChecked="{Binding DeleteArchiveAfterUnpack}" Content="Delete original archive after successful unpack"/>
+              <CheckBox IsChecked="{Binding SleepWhenAllCompleted}" Content="Auto-Sleep Windows when all downloads &amp; AV scans complete"/>
+              <CheckBox IsChecked="{Binding EnableBatchRename}" Content="Auto-rename downloaded files using template:"/>
+              <TextBox Text="{Binding BatchRenameTemplate}" Watermark="{}{date}_{domain}_{name}.{ext}" FontFamily="Consolas, monospace" FontSize="11.5"/>
+              <TextBlock Text="Encrypted Archive Password Dictionary (one per line, auto-tried on locked .zip/.rar/.7z):" FontSize="12" Margin="0,4,0,0"/>
+              <TextBox Text="{Binding ArchivePasswordHints}" AcceptsReturn="True" Height="60" FontFamily="Consolas, monospace" FontSize="11.5"/>
+
+              <Border Background="{DynamicResource ShieldBannerBg}" BorderBrush="{DynamicResource ShieldBannerBorder}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0" Spacing="3">
+                    <TextBlock Text="🛡 Virus Checking Settings (ShieldDM AV Pipeline)" FontWeight="Bold" Foreground="{DynamicResource ShieldBannerFg}"/>
+                    <TextBlock Text="IAttachmentExecute (MotW ZoneId=3) + AMSI + MpCmdRun.exe + VirusTotal Hash"
+                               FontSize="11.5" Foreground="{DynamicResource ShieldBannerFg}"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" Content="Edit..." Width="85" Click="OnEditVirusSettingsClick"
+                          Background="#059669" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <!-- 8: Connection -->
+            <StackPanel Name="PanelConnection" IsVisible="False" Spacing="10">
+              <TextBlock Text="Connection &amp; Dynamic Segmentation (1–32)" FontWeight="SemiBold" FontSize="14"/>
+              <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Connection Type:" VerticalAlignment="Center"/>
+                <ComboBox Grid.Row="0" Grid.Column="1" SelectedItem="{Binding ConnectionType}" Width="240" Margin="0,3">
+                  <x:String>LAN / Fiber (100+ Mbps)</x:String>
+                  <x:String>High-Speed Cable / 5G</x:String>
+                  <x:String>ADSL / Mobile 4G</x:String>
+                </ComboBox>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Default Max Connections:" VerticalAlignment="Center"/>
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaxConnectionsPerFile}" Minimum="1" Maximum="32" Width="110" HorizontalAlignment="Left" FormatString="0" Margin="0,3"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Global Speed Limit (KB/s, 0=Max):" VerticalAlignment="Center"/>
+                <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding SpeedLimitKbPerSec}" Minimum="0" Maximum="1000000" Width="130" HorizontalAlignment="Left" FormatString="0" Margin="0,3"/>
+              </Grid>
+
+              <TextBlock Text="Server Connection Exceptions (host: max_connections):" FontSize="12" Margin="0,4,0,0"/>
+              <TextBox Text="{Binding ServerExceptions}" AcceptsReturn="True" Height="55" FontFamily="Consolas, monospace" FontSize="12"/>
+              <CheckBox IsChecked="{Binding EnableDnsOverHttps}" Content="Enable DNS-over-HTTPS (Cloudflare 1.1.1.1) to bypass ISP DNS throttling/spoofing"/>
+
+              <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8" Margin="0,4,0,0">
+                <StackPanel Spacing="6">
+                  <CheckBox IsChecked="{Binding EnableScheduledBandwidth}" Content="Enable Scheduled Bandwidth Profiles (Daytime vs Night)" FontWeight="SemiBold"/>
+                  <Grid ColumnDefinitions="Auto,75,Auto,75,Auto,110" RowDefinitions="Auto,Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Day Start (h):" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding DaytimeStartHour}" Minimum="0" Maximum="23" FormatString="0" Margin="0,2,10,2"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Night Start (h):" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <NumericUpDown Grid.Row="0" Grid.Column="3" Value="{Binding NightStartHour}" Minimum="0" Maximum="23" FormatString="0" Margin="0,2,10,2"/>
+                    <TextBlock Grid.Row="0" Grid.Column="4" Text="Day KB/s:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <NumericUpDown Grid.Row="0" Grid.Column="5" Value="{Binding DaytimeSpeedLimitKb}" Minimum="0" Maximum="1000000" FormatString="0" Margin="0,2"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Night KB/s (0=Max):" Grid.ColumnSpan="2" VerticalAlignment="Center" Margin="0,2,6,0"/>
+                    <NumericUpDown Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Value="{Binding NightSpeedLimitKb}" Minimum="0" Maximum="1000000" FormatString="0" Margin="0,2"/>
+                    <CheckBox Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2" IsChecked="{Binding EnableRemoteWebUi}" Content="Remote WebUI (LAN)" Margin="8,2,0,0"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Border>
+    </DockPanel>
+  </DockPanel>
+</Window>

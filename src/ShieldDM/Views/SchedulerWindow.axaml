@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:ShieldDM.Models"
+        x:Class="ShieldDM.Views.SchedulerWindow"
+        x:DataType="models:AppOptions"
+        Title="Scheduler &amp; Bandwidth Profiles"
+        Width="600" Height="430"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Apply &amp; Close" Width="115" IsDefault="True" Click="OnCloseClick" Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+    </StackPanel>
+
+    <Grid ColumnDefinitions="180,*">
+      <!-- Left Queues List -->
+      <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,10,0">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Queues" FontWeight="SemiBold" FontSize="13"/>
+          <ListBox SelectedIndex="0" Background="Transparent">
+            <ListBoxItem Content="Main Queue"/>
+            <ListBoxItem Content="Night Queue (23:00)"/>
+            <ListBoxItem Content="Torrent Seed Queue"/>
+          </ListBox>
+        </StackPanel>
+      </Border>
+
+      <!-- Right Queue Schedule Settings -->
+      <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Queue Schedule &amp; Bandwidth Profile" FontWeight="SemiBold" FontSize="14"/>
+          <CheckBox IsChecked="{Binding EnableScheduledBandwidth}" Content="Enable Time-based Bandwidth Profile"/>
+
+          <Grid ColumnDefinitions="180,*" Margin="0,2">
+            <TextBlock Text="Daytime Start Hour (0-23):" VerticalAlignment="Center"/>
+            <NumericUpDown Grid.Column="1" Value="{Binding DaytimeStartHour}" Minimum="0" Maximum="23" Width="100" HorizontalAlignment="Left" FormatString="0"/>
+          </Grid>
+
+          <Grid ColumnDefinitions="180,*" Margin="0,2">
+            <TextBlock Text="Night Start Hour (0-23):" VerticalAlignment="Center"/>
+            <NumericUpDown Grid.Column="1" Value="{Binding NightStartHour}" Minimum="0" Maximum="23" Width="100" HorizontalAlignment="Left" FormatString="0"/>
+          </Grid>
+
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Padding="10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Speed Limits (KB/s, 0 = Unlimited)" FontWeight="SemiBold" FontSize="12.5"/>
+              <Grid ColumnDefinitions="180,*">
+                <TextBlock Text="Daytime Limit (KB/s):" VerticalAlignment="Center"/>
+                <NumericUpDown Grid.Column="1" Value="{Binding DaytimeSpeedLimitKb}" Minimum="0" Maximum="1048576" Width="120" HorizontalAlignment="Left" FormatString="0"/>
+              </Grid>
+              <Grid ColumnDefinitions="180,*">
+                <TextBlock Text="Night Limit (KB/s):" VerticalAlignment="Center"/>
+                <NumericUpDown Grid.Column="1" Value="{Binding NightSpeedLimitKb}" Minimum="0" Maximum="1048576" Width="120" HorizontalAlignment="Left" FormatString="0"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <CheckBox IsChecked="{Binding SleepWhenAllCompleted}" Content="Run AV Scan &amp; Sleep PC when all downloads finish"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.AboutWindow"
+        Title="About ShieldDM"
+        Width="460" Height="310"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+        <Button Name="CheckUpdateBtn" Content="Check for Updates" Click="OnCheckUpdatesClick"/>
+        <TextBlock Name="UpdateStatusText" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+      </StackPanel>
+      <Button Grid.Column="1" Content="Close" Width="90" IsDefault="True" Click="OnCloseClick"/>
+    </Grid>
+
+    <StackPanel Spacing="10">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Background="#0F766E" CornerRadius="8" Width="44" Height="44">
+          <TextBlock Text="🛡" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="ShieldDM 1.0" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+          <TextBlock Text="IDM Classic UX + Dynamic Segmentation + Windows AV Shield" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+        </StackPanel>
+      </StackPanel>
+
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="12">
+        <StackPanel Spacing="5">
+          <TextBlock Text="• UI Framework: .NET 8 + Avalonia UI (Cross-platform / Native Windows)" FontSize="12"/>
+          <TextBlock Text="• Engine: Dynamic Work-Stealing + RandomAccess I/O + MonoTorrent" FontSize="12"/>
+          <TextBlock Text="• Security: IAttachmentExecute (MotW ZoneId=3) + AMSI + MpCmdRun" FontSize="12"/>
+          <TextBlock Text="• Storage: SQLite &amp; config inside hidden .shielddm\ folder" FontSize="12"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </DockPanel>
+</Window>

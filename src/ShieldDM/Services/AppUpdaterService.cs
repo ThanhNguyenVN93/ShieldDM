@@ -1,0 +1,201 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace ShieldDM.Services;
+
+/// <summary>
+/// Checks GitHub Releases for newer ShieldDM versions (API with HTML-redirect fallback),
+/// strictly verifies downloaded Portable ZIP against CHECKSUMS.sha256.txt,
+/// and stages atomic self-replacement with rollback backup on exit.
+/// </summary>
+public sealed class AppUpdaterService
+{
+    public sealed record UpdateCheckResult(bool UpdateAvailable, string LatestVersion, string DownloadUrl, string? ChecksumsUrl, string? ReleaseNotes);
+
+    private readonly string _repoSlug;
+    private readonly HttpClient _http;
+
+    public AppUpdaterService(string repoSlug = "shielddm/shielddm")
+    {
+        _repoSlug = repoSlug;
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("ShieldDM-Updater/1.0");
+    }
+
+    public string ReleasesPageUrl => $"https://github.com/{_repoSlug}/releases/latest";
+
+    public static Version CurrentVersion =>
+        Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(1, 0, 0);
+
+    public static bool IsNewerVersion(string remoteTag, Version current)
+    {
+        string clean = remoteTag.Trim().TrimStart('v', 'V');
+        int dash = clean.IndexOf('-');
+        if (dash > 0) clean = clean[..dash];
+        return Version.TryParse(clean, out var remote) && remote > current;
+    }
+
+    public static string? ExtractSha256ForFile(string checksumsTxt, string fileName)
+    {
+        foreach (string raw in checksumsTxt.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = raw.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && parts[^1].Equals(fileName, StringComparison.OrdinalIgnoreCase))
+                return parts[0].Trim();
+        }
+        return null;
+    }
+
+    public static string? ParseTagFromReleasesRedirectUrl(string? finalUrl)
+    {
+        if (string.IsNullOrWhiteSpace(finalUrl)) return null;
+        const string marker = "/releases/tag/";
+        int idx = finalUrl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        string tag = finalUrl[(idx + marker.Length)..].TrimEnd('/');
+        int q = tag.IndexOfAny(['?', '#']);
+        if (q >= 0) tag = tag[..q];
+        return string.IsNullOrWhiteSpace(tag) ? null : tag;
+    }
+
+    public async Task<UpdateCheckResult?> CheckForUpdateAsync(CancellationToken ct = default)
+    {
+        // Primary: GitHub Releases REST API
+        try
+        {
+            string apiUrl = $"https://api.github.com/repos/{_repoSlug}/releases/latest";
+            using var resp = await _http.GetAsync(apiUrl, ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                var root = doc.RootElement;
+
+                string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+                string notes = root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
+                if (!string.IsNullOrWhiteSpace(tag))
+                {
+                    string? zipUrl = null;
+                    string? checksumsUrl = null;
+                    if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var asset in assets.EnumerateArray())
+                        {
+                            string name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                            string dl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
+                            if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains("Portable", StringComparison.OrdinalIgnoreCase))
+                                zipUrl = dl;
+                            else if (name.Equals("CHECKSUMS.sha256.txt", StringComparison.OrdinalIgnoreCase))
+                                checksumsUrl = dl;
+                        }
+                    }
+
+                    return new UpdateCheckResult(IsNewerVersion(tag, CurrentVersion), tag, zipUrl ?? "", checksumsUrl, notes);
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to HTML redirect fallback on 403/429 rate limit or transient API error
+        }
+
+        // Fallback 1: HTML redirect on /releases/latest (no API rate limit)
+        try
+        {
+            using var headResp = await _http.GetAsync(ReleasesPageUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            string? finalUrl = headResp.RequestMessage?.RequestUri?.AbsoluteUri;
+            string? tag = ParseTagFromReleasesRedirectUrl(finalUrl);
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                string cleanVer = tag.TrimStart('v', 'V');
+                string zipUrl = $"https://github.com/{_repoSlug}/releases/download/{tag}/ShieldDM-Portable-{cleanVer}.zip";
+                string checksumsUrl = $"https://github.com/{_repoSlug}/releases/download/{tag}/CHECKSUMS.sha256.txt";
+                return new UpdateCheckResult(IsNewerVersion(tag, CurrentVersion), tag, zipUrl, checksumsUrl, null);
+            }
+        }
+        catch
+        {
+            // Offline or unreachable
+        }
+
+        return null;
+    }
+
+    public async Task<bool> DownloadAndStageUpdateAsync(UpdateCheckResult update, string stagingDir, CancellationToken ct = default)
+    {
+        if (!update.UpdateAvailable || string.IsNullOrWhiteSpace(update.DownloadUrl) || string.IsNullOrWhiteSpace(update.ChecksumsUrl))
+            return false;
+
+        Directory.CreateDirectory(stagingDir);
+        string zipName = Path.GetFileName(new Uri(update.DownloadUrl).AbsolutePath);
+        string zipPath = Path.Combine(stagingDir, zipName);
+
+        await using (var net = await _http.GetStreamAsync(update.DownloadUrl, ct))
+        await using (var fs = File.Create(zipPath))
+        {
+            await net.CopyToAsync(fs, ct);
+        }
+
+        // Fallback 2 (Fail-Closed): Strictly require CHECKSUMS.sha256.txt match before staging
+        string sums = await _http.GetStringAsync(update.ChecksumsUrl, ct);
+        string? expected = ExtractSha256ForFile(sums, zipName);
+        if (string.IsNullOrWhiteSpace(expected))
+        {
+            try { File.Delete(zipPath); } catch { }
+            return false;
+        }
+
+        await using (var vfs = File.OpenRead(zipPath))
+        {
+            string actual = Convert.ToHexString(await SHA256.HashDataAsync(vfs, ct)).ToLowerInvariant();
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(zipPath); } catch { }
+                return false;
+            }
+        }
+
+        string extractDir = Path.Combine(stagingDir, "extracted");
+        if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
+        System.IO.Compression.ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+        return File.Exists(Path.Combine(extractDir, "ShieldDM.exe"));
+    }
+
+    public static void LaunchSwapScriptAndExit(string extractedDir, string targetAppDir)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        int pid = Environment.ProcessId;
+        string backupDir = Path.Combine(Path.GetTempPath(), $"shielddm_rollback_{pid}");
+        string script = Path.Combine(Path.GetTempPath(), $"shielddm_update_{pid}.ps1");
+        string psContent = $$"""
+            $pidToWait = {{pid}}
+            while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
+            $backup = "{{backupDir}}"
+            $target = "{{targetAppDir}}"
+            $src = "{{extractedDir}}"
+            try {
+                if (Test-Path $backup) { Remove-Item -Recurse -Force $backup }
+                New-Item -ItemType Directory -Path $backup | Out-Null
+                Get-ChildItem -Path $target -File | Where-Object { $_.Extension -in ".exe", ".dll", ".json" } | Copy-Item -Destination $backup -Force
+                Copy-Item -Path "$src\*" -Destination $target -Recurse -Force
+                Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue
+            } catch {
+                if (Test-Path $backup) {
+                    Copy-Item -Path "$backup\*" -Destination $target -Force -ErrorAction SilentlyContinue
+                }
+            }
+            Start-Process -FilePath "{{Path.Combine(targetAppDir, "ShieldDM.exe")}}"
+            Remove-Item -LiteralPath "{{script}}" -Force -ErrorAction SilentlyContinue
+            """;
+        File.WriteAllText(script, psContent);
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+    }
+}

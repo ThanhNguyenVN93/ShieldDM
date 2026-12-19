@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.DropBasketWindow"
+        Title="ShieldDM Drop Basket"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="86" Height="86"
+        Topmost="True"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        CanResize="False"
+        DragDrop.AllowDrop="True">
+
+  <Border Name="BasketBorder"
+          CornerRadius="16"
+          Background="#E60F172A"
+          BorderBrush="#38BDF8"
+          BorderThickness="2"
+          Padding="6"
+          Cursor="Hand">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+      <Image Source="avares://ShieldDM/Assets/shielddm.png" Width="38" Height="38"/>
+      <TextBlock Text="Drop URL" FontSize="10.5" FontWeight="SemiBold" Foreground="#E0F2FE" HorizontalAlignment="Center"/>
+    </StackPanel>
+  </Border>
+</Window>

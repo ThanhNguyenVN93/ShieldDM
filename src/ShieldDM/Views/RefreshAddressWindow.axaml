@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.RefreshAddressWindow"
+        Title="Refresh Download Address"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="560" Height="270"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Update &amp; Resume" Width="140" IsDefault="True" Click="OnConfirmClick"
+              Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+      <Button Content="Cancel" Width="80" IsCancel="True" Click="OnCancelClick"/>
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Name="InfoText" Text="Paste the new URL for this download (existing .part progress will be preserved):"
+                 FontSize="12" TextWrapping="Wrap"/>
+      <TextBox Name="NewUrlBox" Watermark="https://new-cdn-link.example.com/file.zip"/>
+      <TextBox Name="ReferrerBox" Watermark="Optional Referer URL (if server requires it)"/>
+      <TextBox Name="CookiesBox" Watermark="Optional Cookie header (if auth/session expired)"/>
+    </StackPanel>
+  </DockPanel>
+</Window>

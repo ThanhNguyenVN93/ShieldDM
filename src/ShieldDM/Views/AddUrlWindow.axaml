@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.AddUrlWindow"
+        Title="Add New Download (URL / Magnet / Mirror)"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="610" Height="535"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Download Later (Queue)" Width="185" Click="OnDownloadLaterClick"/>
+      <Button Content="Start Download" Width="130" IsDefault="True" Click="OnStartDownloadClick"
+              Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+      <Button Content="Cancel" Width="85" IsCancel="True" Click="OnCancelClick"/>
+    </StackPanel>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="10" Margin="0,0,4,0">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Address (HTTP / HTTPS / Magnet / Metalink):" FontWeight="SemiBold" FontSize="12.5"/>
+          <TextBox Name="UrlBox" Watermark="https://example.com/archive.zip or magnet:?xt=urn:btih:..."
+                   TextChanged="OnUrlTextChanged"/>
+          <TextBlock Name="DuplicateHintText" IsVisible="False" FontSize="11.5" Foreground="#D97706" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,140">
+          <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,8,0">
+            <TextBlock Text="File Name (auto-sanitized against RLO &amp; path traversal):" FontSize="12"/>
+            <TextBox Name="FileNameBox" Watermark="file.zip"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Category:" FontSize="12"/>
+            <ComboBox Name="CategoryCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+              <x:String>Programs</x:String>
+              <x:String>Compressed</x:String>
+              <x:String>Documents</x:String>
+              <x:String>Music</x:String>
+              <x:String>Video</x:String>
+              <x:String>Torrents</x:String>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,130">
+          <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,8,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Save To:" FontSize="12"/>
+              <TextBlock Grid.Column="1" Name="SizeBadgeText" FontSize="11.5" FontWeight="SemiBold" Foreground="#2563EB"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Name="SavePathBox" Text="D:\Downloads\Programs\"/>
+              <Button Grid.Column="1" Content="..." Width="36" Margin="6,0,0,0" ToolTip.Tip="Choose destination folder" Click="OnBrowseFolderClick"/>
+            </Grid>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Queue:" FontSize="12"/>
+            <ComboBox Name="QueueCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+              <x:String>Main</x:String>
+              <x:String>Night</x:String>
+              <x:String>-</x:String>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+
+        <!-- Expected Checksum -->
+        <StackPanel Spacing="4">
+          <TextBlock Text="Expected Checksum (Optional SHA-256 / MD5 / SHA-1 for auto-verification):" FontSize="12" Foreground="#0F766E" FontWeight="SemiBold"/>
+          <TextBox Name="ChecksumBox" Watermark="Paste expected SHA-256 or MD5 hash..." FontFamily="Consolas, monospace" FontSize="11.5"/>
+        </StackPanel>
+
+        <!-- Multi-Source / Mirror URLs -->
+        <Expander Header="Multi-Source / Mirror URLs (Optional)" IsExpanded="False">
+          <StackPanel Spacing="4" Margin="0,6,0,0">
+            <TextBlock Text="Add mirror URLs (one per line) for parallel multi-source acceleration:" FontSize="11.5" Foreground="#64748B"/>
+            <TextBox Name="MirrorsBox" AcceptsReturn="True" Height="70" Watermark="https://mirror2.example.com/file.zip"/>
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

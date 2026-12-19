@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.ConfirmDeleteWindow"
+        Title="Confirm deletion of downloads"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="490" Height="210"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
+      <Button Content="Yes" Width="95" IsDefault="True" Click="OnYesClick"
+              Background="#DC2626" Foreground="White" FontWeight="SemiBold"/>
+      <Button Content="No" Width="95" IsCancel="True" Click="OnNoClick"/>
+    </StackPanel>
+
+    <StackPanel Spacing="12">
+      <TextBlock Name="PromptText"
+                 Text="Are you sure you want to delete the selected download(s) from ShieldDM?"
+                 FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+
+      <CheckBox Name="DeleteFilesCheck"
+                Content="Delete downloaded files from your hard disk as well (sync with folder)"
+                FontSize="12.5"/>
+
+      <CheckBox Name="DontShowAgainCheck"
+                Content="Don't show this dialog again (remember this choice)"
+                FontSize="12"/>
+    </StackPanel>
+  </DockPanel>
+</Window>

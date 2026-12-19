@@ -1,0 +1,100 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ShieldDM.App"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppBgBrush" Color="#F8FAFC"/>
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F1F5F9"/>
+          <SolidColorBrush x:Key="StatusBarBgBrush" Color="#E2E8F0"/>
+          <SolidColorBrush x:Key="BorderBrushToken" Color="#CBD5E1"/>
+          <SolidColorBrush x:Key="GridLineBrush" Color="#E2E8F0"/>
+          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A"/>
+          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#334155"/>
+          <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B"/>
+          <SolidColorBrush x:Key="ToolbarHoverBg" Color="#E6F0FA"/>
+          <SolidColorBrush x:Key="ToolbarHoverBorder" Color="#B4D2F0"/>
+          <SolidColorBrush x:Key="ToolbarPressedBg" Color="#CCE0F5"/>
+          <SolidColorBrush x:Key="ShieldBannerBg" Color="#DCFCE7"/>
+          <SolidColorBrush x:Key="ShieldBannerBorder" Color="#86EFAC"/>
+          <SolidColorBrush x:Key="ShieldBannerFg" Color="#166534"/>
+          <SolidColorBrush x:Key="ThreatBannerBg" Color="#FEF2F2"/>
+          <SolidColorBrush x:Key="ThreatBannerBorder" Color="#FCA5A5"/>
+          <SolidColorBrush x:Key="ThreatBannerFg" Color="#B91C1C"/>
+          <SolidColorBrush x:Key="AccentInfoFg" Color="#0369A1"/>
+          <SolidColorBrush x:Key="MotWTextFg" Color="#0F766E"/>
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppBgBrush" Color="#0B1120"/>
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#111827"/>
+          <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1E293B"/>
+          <SolidColorBrush x:Key="StatusBarBgBrush" Color="#0F172A"/>
+          <SolidColorBrush x:Key="BorderBrushToken" Color="#334155"/>
+          <SolidColorBrush x:Key="GridLineBrush" Color="#1E293B"/>
+          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9"/>
+          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1"/>
+          <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8"/>
+          <SolidColorBrush x:Key="ToolbarHoverBg" Color="#1E3A5F"/>
+          <SolidColorBrush x:Key="ToolbarHoverBorder" Color="#3B82F6"/>
+          <SolidColorBrush x:Key="ToolbarPressedBg" Color="#1D4ED8"/>
+          <SolidColorBrush x:Key="ShieldBannerBg" Color="#064E3B"/>
+          <SolidColorBrush x:Key="ShieldBannerBorder" Color="#10B981"/>
+          <SolidColorBrush x:Key="ShieldBannerFg" Color="#6EE7B7"/>
+          <SolidColorBrush x:Key="ThreatBannerBg" Color="#450A0A"/>
+          <SolidColorBrush x:Key="ThreatBannerBorder" Color="#EF4444"/>
+          <SolidColorBrush x:Key="ThreatBannerFg" Color="#FCA5A5"/>
+          <SolidColorBrush x:Key="AccentInfoFg" Color="#38BDF8"/>
+          <SolidColorBrush x:Key="MotWTextFg" Color="#2DD4BF"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+
+    <!-- IDM Classic Toolbar Button Style -->
+    <Style Selector="Button.toolbar-btn">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="MinWidth" Value="64"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ToolbarHoverBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ToolbarHoverBorder}"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn:pressed">
+      <Setter Property="Background" Value="{DynamicResource ToolbarPressedBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ToolbarHoverBorder}"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn:disabled">
+      <Setter Property="Opacity" Value="0.42"/>
+    </Style>
+
+    <Style Selector="TextBlock.toolbar-label">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Margin" Value="0,3,0,0"/>
+    </Style>
+
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Padding" Value="8,5"/>
+    </Style>
+  </Application.Styles>
+</Application>

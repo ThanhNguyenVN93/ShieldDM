@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:ShieldDM.Models"
+        x:Class="ShieldDM.Views.VirusSettingsWindow"
+        x:DataType="m:AppOptions"
+        Title="Virus Checking &amp; AV Shield Settings"
+        Width="560" Height="450"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Save &amp; Close" Width="110" IsDefault="True" Click="OnCloseClick" Background="#059669" Foreground="White" FontWeight="SemiBold"/>
+    </StackPanel>
+
+    <ScrollViewer>
+      <StackPanel Spacing="10">
+        <Border Background="{DynamicResource ShieldBannerBg}" BorderBrush="{DynamicResource ShieldBannerBorder}" BorderThickness="1" CornerRadius="6" Padding="10">
+          <TextBlock Text="Post-Download Security Pipeline: IAttachmentExecute (MotW) → AMSI → MpCmdRun.exe → VirusTotal Hash"
+                     FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ShieldBannerFg}" TextWrapping="Wrap"/>
+        </Border>
+
+        <CheckBox IsChecked="{Binding EnableMotW}" Content="Apply Mark of the Web (Zone.Identifier ZoneId=3) via IAttachmentExecute"/>
+        <CheckBox IsChecked="{Binding EnableAmsiScan}" Content="Scan buffer via Windows AMSI (amsi.dll) — supports Defender, Kaspersky, ESET..."/>
+        <CheckBox IsChecked="{Binding EnableDefenderCliScan}" Content="Run Windows Defender CLI (MpCmdRun.exe -Scan -ScanType 3)"/>
+
+        <StackPanel Spacing="4" Margin="20,0,0,0">
+          <TextBlock Text="MpCmdRun.exe Path:" FontSize="11.5" Foreground="#475569"/>
+          <TextBox Text="{Binding DefenderCliPath}" FontFamily="Consolas, monospace" FontSize="11.5"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Mandatory High-Risk Extensions (also enforced for Torrents):" FontSize="12" FontWeight="SemiBold"/>
+          <TextBox Text="{Binding HighRiskExtensions}" FontFamily="Consolas, monospace" FontSize="12"/>
+        </StackPanel>
+
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="10">
+          <StackPanel Spacing="6">
+            <CheckBox IsChecked="{Binding EnableVirusTotalHashCheck}" Content="Enable VirusTotal SHA-256 Hash Lookup (no file upload)"/>
+            <TextBox Text="{Binding VirusTotalApiKey}" Watermark="VirusTotal v3 API Key (optional)" PasswordChar="•"/>
+          </StackPanel>
+        </Border>
+
+        <CheckBox IsChecked="{Binding QuarantineOnThreat}" Content="Lock direct file execution &amp; prompt Quarantine immediately when threat is detected" FontWeight="SemiBold" Foreground="#B91C1C"/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

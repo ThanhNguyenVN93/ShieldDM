@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.PlaylistWindow"
+        Title="YouTube Playlist Downloader — ShieldDM"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="760" Height="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="14">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+        <Button Content="Select All" Click="OnSelectAllClick"/>
+        <Button Content="Clear" Click="OnClearClick"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="Add to Queue (Later)" Click="OnQueueLaterClick"/>
+        <Button Content="Start Queue Now" Click="OnStartQueueNowClick"
+                Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+        <Button Content="Close" Width="75" IsCancel="True" Click="OnCloseClick"/>
+      </StackPanel>
+    </Grid>
+
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox Name="PlaylistUrlBox" Watermark="https://www.youtube.com/playlist?list=..." Margin="0,0,8,0"/>
+        <Button Grid.Column="1" Name="FetchBtn" Content="Load Playlist" Width="115" Click="OnFetchClick"
+                Background="#0F766E" Foreground="White" FontWeight="SemiBold"/>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,10,0">
+          <TextBlock Text="Save Folder:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
+          <TextBox Grid.Column="1" Name="SaveFolderBox" Text="D:\Downloads\Video"/>
+          <Button Grid.Column="2" Content="..." Width="34" Margin="4,0,0,0" Click="OnBrowseFolderClick"/>
+        </Grid>
+        <TextBlock Grid.Column="1" Text="Quality:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
+        <ComboBox Grid.Column="2" Name="QualityCombo" SelectedIndex="0" Width="165" Margin="0,0,10,0">
+          <x:String>Best MP4 (1080p/4K)</x:String>
+          <x:String>720p HD (MP4)</x:String>
+          <x:String>480p (MP4)</x:String>
+          <x:String>MP3 Audio</x:String>
+        </ComboBox>
+        <TextBlock Grid.Column="3" Name="StatusText" Text="Ready" VerticalAlignment="Center"
+                   FontSize="12" Foreground="{DynamicResource AccentInfoFg}"/>
+      </Grid>
+    </StackPanel>
+
+    <DataGrid Name="EntriesGrid" AutoGenerateColumns="False" GridLinesVisibility="All"
+              x:CompileBindings="False"
+              HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
+              VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
+              Background="{DynamicResource SurfaceBrush}" FontSize="12">
+      <DataGrid.Columns>
+        <DataGridCheckBoxColumn Header="Pick" Binding="{Binding IsSelected}" Width="55"/>
+        <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="48" IsReadOnly="True"/>
+        <DataGridTextColumn Header="Video Title" Binding="{Binding Title}" Width="*" IsReadOnly="True"/>
+        <DataGridTextColumn Header="Duration" Binding="{Binding DurationDisplay}" Width="85" IsReadOnly="True"/>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

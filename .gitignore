@@ -1,0 +1,24 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.pdb
+*.log
+TestResults/
+
+# Build & Release outputs
+dist/
+
+# App runtime data & secrets
+.shielddm/
+*.pfx
+*.snk
+.env
+.env.*
+
+# OS & Editor
+Thumbs.db
+Desktop.ini
+.DS_Store

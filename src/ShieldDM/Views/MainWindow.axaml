@@ -1,0 +1,446 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ShieldDM.ViewModels"
+        xmlns:m="using:ShieldDM.Models"
+        xmlns:conv="using:ShieldDM.Converters"
+        x:Class="ShieldDM.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="ShieldDM 1.0 — High-Speed Download Manager &amp; AV Shield"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="1180" Height="740"
+        MinWidth="920" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel>
+    <!-- 1. Classic Menu Bar -->
+    <Menu DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,0,0,1" Padding="4,2">
+      <MenuItem Header="_Tasks">
+        <MenuItem Header="Add new download..." InputGesture="Ctrl+N" Command="{Binding OpenAddUrlCommand}"/>
+        <MenuItem Header="Add Torrent / Magnet..." Command="{Binding OpenAddUrlCommand}"/>
+        <MenuItem Header="Download YouTube Playlist..." Command="{Binding OpenPlaylistCommand}"/>
+        <MenuItem Header="Site Grabber (Scan Webpage)..." Command="{Binding OpenSiteGrabberCommand}"/>
+        <Separator/>
+        <MenuItem Header="Start Main Queue" Command="{Binding StartQueueCommand}"/>
+        <MenuItem Header="Stop Main Queue" Command="{Binding StopQueueCommand}"/>
+        <Separator/>
+        <MenuItem Header="E_xit" Click="OnExitClick"/>
+      </MenuItem>
+
+      <MenuItem Header="_File">
+        <MenuItem Header="Open File" IsEnabled="{Binding SelectedDownload.CanOpenFile, FallbackValue=False}" Click="OnOpenSelectedFileClick"/>
+        <MenuItem Header="Open Progress Window" IsEnabled="{Binding HasSelection}" Command="{Binding OpenSelectedProgressCommand}"/>
+        <Separator/>
+        <MenuItem Header="Export Backup (.json)..." Click="OnExportBackupClick"/>
+        <MenuItem Header="Import Backup (.json)..." Click="OnImportBackupClick"/>
+        <Separator/>
+        <MenuItem Header="Remove from List" IsEnabled="{Binding HasSelection}" Command="{Binding DeleteSelectedCommand}"/>
+      </MenuItem>
+
+      <MenuItem Header="_Downloads">
+        <MenuItem Header="Resume" IsEnabled="{Binding SelectedDownload.CanResume, FallbackValue=False}" Command="{Binding ResumeSelectedCommand}"/>
+        <MenuItem Header="Stop / Pause" IsEnabled="{Binding SelectedDownload.CanStop, FallbackValue=False}" Command="{Binding StopSelectedCommand}"/>
+        <MenuItem Header="Stop All" Command="{Binding StopAllCommand}"/>
+        <Separator/>
+        <MenuItem Header="Delete Completed" Command="{Binding DeleteCompletedCommand}"/>
+        <Separator/>
+        <MenuItem Header="Scheduler..." Command="{Binding OpenSchedulerCommand}"/>
+        <MenuItem Header="Copy Remote WebUI URL (Phone/LAN)" Click="OnCopyRemoteWebUiUrlClick"/>
+        <MenuItem Header="Options..." Command="{Binding OpenOptionsCommand}"/>
+      </MenuItem>
+
+      <MenuItem Header="_View">
+        <MenuItem Header="Dark Theme" Command="{Binding ToggleThemeCommand}">
+          <MenuItem.Icon>
+            <CheckBox IsChecked="{Binding IsDarkTheme}" BorderThickness="0" Padding="0"/>
+          </MenuItem.Icon>
+        </MenuItem>
+        <Separator/>
+        <MenuItem Header="Toggle Categories Panel" Command="{Binding ToggleCategoriesPanelCommand}"/>
+        <MenuItem Header="Toggle Details &amp; Segments Panel" Command="{Binding ToggleDetailsPanelCommand}"/>
+        <MenuItem Header="Toggle Floating Drop Basket" Command="{Binding ToggleDropBasketCommand}"/>
+        <MenuItem Header="Switch Language (English / Tiếng Việt)" Command="{Binding ToggleLanguageCommand}"/>
+        <Separator/>
+        <MenuItem Header="Live Progress Simulation">
+          <MenuItem.Icon>
+            <CheckBox IsChecked="{Binding IsLiveSimulationEnabled}" BorderThickness="0" Padding="0"/>
+          </MenuItem.Icon>
+        </MenuItem>
+      </MenuItem>
+
+      <MenuItem Header="_Security">
+        <MenuItem Header="AV Scan Selected (AMSI + Defender)" IsEnabled="{Binding HasSelection}" Command="{Binding AvScanSelectedCommand}"/>
+        <MenuItem Header="Unlock &amp; Scan Encrypted Archive..." IsEnabled="{Binding HasSelection}" Command="{Binding UnlockSelectedArchiveCommand}"/>
+        <MenuItem Header="Quarantine / Delete Blocked File" IsEnabled="{Binding SelectedDownload.IsBlocked, FallbackValue=False}" Command="{Binding QuarantineSelectedCommand}"/>
+        <MenuItem Header="Manage Quarantine..." Command="{Binding OpenQuarantineCommand}"/>
+        <Separator/>
+        <MenuItem Header="Virus Checking Settings..." Command="{Binding OpenVirusSettingsCommand}"/>
+      </MenuItem>
+
+      <MenuItem Header="_Help">
+        <MenuItem Header="About ShieldDM..." Command="{Binding OpenAboutCommand}"/>
+      </MenuItem>
+    </Menu>
+
+    <!-- 2. Classic IDM Icon-Above-Text Toolbar -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="0,0,0,1" Padding="6,4">
+      <Grid ColumnDefinitions="*,Auto">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <!-- Add URL -->
+          <Button Classes="toolbar-btn" Command="{Binding OpenAddUrlCommand}" ToolTip.Tip="Add new URL or Magnet link (Ctrl+N)">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#16A34A"
+                        Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/>
+              <TextBlock Classes="toolbar-label" Text="{Binding LblAddUrl}"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Resume -->
+          <Button Classes="toolbar-btn" Command="{Binding ResumeSelectedCommand}"
+                  IsEnabled="{Binding SelectedDownload.CanResume, FallbackValue=False}" ToolTip.Tip="Resume selected download">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#2563EB"
+                        Data="M8,5.14V19.14L19,12.14L8,5.14Z"/>
+              <TextBlock Classes="toolbar-label" Text="{Binding LblResume}"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Stop -->
+          <Button Classes="toolbar-btn" Command="{Binding StopSelectedCommand}"
+                  IsEnabled="{Binding SelectedDownload.CanStop, FallbackValue=False}" ToolTip.Tip="Pause selected download">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#D97706"
+                        Data="M14,19H18V5H14M6,19H10V5H6V19Z"/>
+              <TextBlock Classes="toolbar-label" Text="{Binding LblStop}"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Stop All -->
+          <Button Classes="toolbar-btn" Command="{Binding StopAllCommand}" ToolTip.Tip="Stop all active downloads">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#DC2626"
+                        Data="M18,18H6V6H18V18Z"/>
+              <TextBlock Classes="toolbar-label" Text="{Binding LblStopAll}"/>
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Background="#CBD5E1" Margin="4,4"/>
+
+          <!-- Delete -->
+          <Button Classes="toolbar-btn" Command="{Binding DeleteSelectedCommand}"
+                  IsEnabled="{Binding HasSelection}" ToolTip.Tip="Delete selected download">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#DC2626"
+                        Data="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/>
+              <TextBlock Classes="toolbar-label" Text="{Binding LblDelete}"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Delete Completed -->
+          <Button Classes="toolbar-btn" Command="{Binding DeleteCompletedCommand}" ToolTip.Tip="Clear all completed downloads">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#64748B"
+                        Data="M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z"/>
+              <TextBlock Classes="toolbar-label" Text="Del. Comp."/>
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Background="#CBD5E1" Margin="4,4"/>
+
+          <!-- Options -->
+          <Button Classes="toolbar-btn" Command="{Binding OpenOptionsCommand}" ToolTip.Tip="Open ShieldDM Options (9 tabs)">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#334155"
+                        Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/>
+              <TextBlock Classes="toolbar-label" Text="Options"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Scheduler -->
+          <Button Classes="toolbar-btn" Command="{Binding OpenSchedulerCommand}" ToolTip.Tip="Configure Queues &amp; Bandwidth Profiles">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#0284C7"
+                        Data="M12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22C6.47,22 2,17.5 2,12A10,10 0 0,1 12,2M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z"/>
+              <TextBlock Classes="toolbar-label" Text="Scheduler"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Start Queue -->
+          <Button Classes="toolbar-btn" Command="{Binding StartQueueCommand}" ToolTip.Tip="Start Main Queue">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#059669"
+                        Data="M3,5V19L11,12M13,19H21V17H13M13,13H21V11H13M13,7V9H21V7H13Z"/>
+              <TextBlock Classes="toolbar-label" Text="Start Queue"/>
+            </StackPanel>
+          </Button>
+
+          <!-- Stop Queue -->
+          <Button Classes="toolbar-btn" Command="{Binding StopQueueCommand}" ToolTip.Tip="Stop Queue">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#B45309"
+                        Data="M14,19H18V5H14M6,19H10V5H6V19Z"/>
+              <TextBlock Classes="toolbar-label" Text="Stop Queue"/>
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Background="#CBD5E1" Margin="4,4"/>
+
+          <!-- AV Scan -->
+          <Button Classes="toolbar-btn" Command="{Binding AvScanSelectedCommand}"
+                  IsEnabled="{Binding HasSelection}" ToolTip.Tip="Run AMSI + Windows Defender scan on selected file">
+            <StackPanel>
+              <PathIcon Width="22" Height="22" Foreground="#0F766E"
+                        Data="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z"/>
+              <TextBlock Classes="toolbar-label" Text="AV Scan"/>
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+
+        <!-- Search Box & Theme Toggle on Right -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="8,0,4,0">
+          <TextBox Width="200" Watermark="Filter files or URLs..." Text="{Binding SearchQuery}"
+                   FontSize="12" VerticalContentAlignment="Center"/>
+          <Button Content="{Binding SnailModeLabel}" Command="{Binding ToggleSnailModeCommand}"
+                  Padding="10,5" FontSize="11.5" ToolTip.Tip="1-Click Snail Mode (512 KB/s vs Unlimited)"/>
+          <Button Content="{Binding ThemeButtonLabel}" Command="{Binding ToggleThemeCommand}"
+                  Padding="10,5" FontSize="11.5" ToolTip.Tip="Switch Light / Dark theme"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 3. Bottom Status Bar -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource StatusBarBgBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="0,1,0,0" Padding="10,4">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0" Text="{Binding StatusBarSummary}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Click="OnSpeedBadgeClick" Cursor="Hand"
+                Background="{DynamicResource SurfaceBrush}" CornerRadius="3" Padding="8,2" Margin="6,0"
+                BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1"
+                ToolTip.Tip="Click to configure Speed Limit &amp; Bandwidth Profiles">
+          <TextBlock Text="{Binding BandwidthProfileText, StringFormat='Speed: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </Button>
+        <Button Grid.Column="2" Command="{Binding OpenVirusSettingsCommand}" Cursor="Hand"
+                Background="{DynamicResource ShieldBannerBg}" CornerRadius="3" Padding="8,2" Margin="4,0"
+                BorderBrush="{DynamicResource ShieldBannerBorder}" BorderThickness="1"
+                ToolTip.Tip="Click to configure Virus Checking &amp; AV Shield Settings">
+          <TextBlock Text="{Binding AvShieldBannerText, StringFormat='🛡 {0}'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ShieldBannerFg}"/>
+        </Button>
+        <TextBlock Grid.Column="3" Text="{Binding ToastMessage}" FontSize="11" Foreground="{DynamicResource AccentInfoFg}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+
+    <!-- 4. Main Content Area: Left Categories + Right Grid & Details -->
+    <Grid ColumnDefinitions="Auto,*">
+      <!-- Left Categories Tree -->
+      <Border Grid.Column="0" Width="225" IsVisible="{Binding ShowCategoriesPanel}"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" Padding="10,6" BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding LblCategories}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="◀" FontSize="10" Padding="5,2" Background="Transparent"
+                      Command="{Binding ToggleCategoriesPanelCommand}" ToolTip.Tip="Collapse Categories"/>
+            </Grid>
+          </Border>
+
+          <TreeView ItemsSource="{Binding Categories}"
+                    SelectedItem="{Binding SelectedCategory}"
+                    Padding="4">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem" x:DataType="m:CategoryNode">
+                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+              </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate ItemsSource="{Binding Children}" DataType="m:CategoryNode">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="2,3">
+                  <TextBlock Text="{Binding Icon}" FontSize="13"/>
+                  <TextBlock Text="{Binding DisplayLabel}" FontSize="12.5" VerticalAlignment="Center"/>
+                </StackPanel>
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </DockPanel>
+      </Border>
+
+      <!-- Right Area: DataGrid + Bottom Details Panel -->
+      <Grid Grid.Column="1" RowDefinitions="*,Auto">
+        <!-- Download List Table (with GridLines!) -->
+        <DataGrid Grid.Row="0"
+                  Name="DownloadsGrid"
+                  ItemsSource="{Binding FilteredDownloads}"
+                  SelectedItem="{Binding SelectedDownload}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  GridLinesVisibility="All"
+                  HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
+                  VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
+                  Background="{DynamicResource SurfaceBrush}"
+                  RowBackground="{DynamicResource SurfaceBrush}"
+                  SelectionMode="Extended"
+                  KeyDown="OnDownloadsGridKeyDown"
+                  SelectionChanged="OnDownloadsGridSelectionChanged"
+                  DoubleTapped="OnGridDoubleTapped"
+                  FontSize="12.5">
+          <DataGrid.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="Open File" IsEnabled="{Binding SelectedDownload.CanOpenFile, FallbackValue=False}" Click="OnOpenSelectedFileClick"/>
+              <MenuItem Header="Open Containing Folder" Click="OnOpenContainingFolderClick"/>
+              <MenuItem Header="Open Download Progress..." Command="{Binding OpenSelectedProgressCommand}"/>
+              <Separator/>
+              <MenuItem Header="Resume" IsEnabled="{Binding SelectedDownload.CanResume, FallbackValue=False}" Command="{Binding ResumeSelectedCommand}"/>
+              <MenuItem Header="Re-download (Fresh)" Command="{Binding ReDownloadSelectedCommand}"/>
+              <MenuItem Header="Refresh Download Address..." Command="{Binding RefreshSelectedAddressCommand}"/>
+              <MenuItem Header="Stop / Pause" IsEnabled="{Binding SelectedDownload.CanStop, FallbackValue=False}" Command="{Binding StopSelectedCommand}"/>
+              <Separator/>
+              <MenuItem Header="AV Scan Now (AMSI + Defender)" Command="{Binding AvScanSelectedCommand}"/>
+              <MenuItem Header="Unlock &amp; Scan Encrypted Archive..." Command="{Binding UnlockSelectedArchiveCommand}"/>
+              <MenuItem Header="Quarantine / Delete" IsEnabled="{Binding SelectedDownload.IsBlocked, FallbackValue=False}" Command="{Binding QuarantineSelectedCommand}"/>
+              <Separator/>
+              <MenuItem Header="Delete from List" Command="{Binding DeleteSelectedCommand}"/>
+            </ContextMenu>
+          </DataGrid.ContextMenu>
+
+          <DataGrid.Columns>
+            <!-- File Name + Type Badge -->
+            <DataGridTemplateColumn Header="File Name" Width="2.4*" SortMemberPath="FileName">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="m:DownloadItem">
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,4" VerticalAlignment="Center">
+                    <Border Background="{Binding FileTypeCode, Converter={x:Static conv:FileTypeToColorConverter.Instance}}"
+                            CornerRadius="3" Padding="5,2" MinWidth="34">
+                      <TextBlock Text="{Binding FileTypeCode}" FontSize="10" FontWeight="Bold" Foreground="White"
+                                 HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium"/>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- Q (Queue) -->
+            <DataGridTextColumn Header="Q" Binding="{Binding QueueName}" Width="64"/>
+
+            <!-- Size -->
+            <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="105"/>
+
+            <!-- Status with Mini Progress -->
+            <DataGridTemplateColumn Header="Status" Width="178" SortMemberPath="ProgressPercent">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="m:DownloadItem">
+                  <StackPanel Margin="8,4" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding StatusDisplay}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                                 Height="4" Foreground="#2563EB" Background="{DynamicResource GridLineBrush}"/>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- Time Left -->
+            <DataGridTextColumn Header="Time left" Binding="{Binding TimeLeftDisplay}" Width="112"/>
+
+            <!-- Transfer Rate -->
+            <DataGridTextColumn Header="Transfer rate" Binding="{Binding TransferRateDisplay}" Width="148"/>
+
+            <!-- AV Security Column -->
+            <DataGridTemplateColumn Header="AV Security" Width="130" SortMemberPath="AvState">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="m:DownloadItem">
+                  <Border Background="{Binding AvState, Converter={x:Static conv:AvStateToBgConverter.Instance}}"
+                          CornerRadius="4" Padding="7,3" Margin="6,4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding AvStatusDisplay}"
+                               Foreground="{Binding AvState, Converter={x:Static conv:AvStateToFgConverter.Instance}}"
+                               FontSize="11.5" FontWeight="SemiBold"/>
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Bottom Details Panel (8-Segment Progress + MotW/SHA-256 + Log) -->
+        <Border Grid.Row="1" IsVisible="{Binding ShowDetailsPanel}"
+                Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="0,1,0,0" Padding="12,10">
+          <StackPanel Spacing="8" DataContext="{Binding SelectedDownload}">
+            <!-- Threat Alert Banner when Blocked -->
+            <Border IsVisible="{Binding IsBlocked, FallbackValue=False}"
+                    Background="{DynamicResource ThreatBannerBg}" BorderBrush="{DynamicResource ThreatBannerBorder}" BorderThickness="1" CornerRadius="5" Padding="10,7">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="⚠ SECURITY ALERT:" FontWeight="Bold" Foreground="{DynamicResource ThreatBannerFg}" FontSize="12.5"/>
+                  <TextBlock Text="{Binding ThreatName, StringFormat='Detected {0} — Direct execution is locked.'}"
+                             Foreground="{DynamicResource ThreatBannerFg}" FontSize="12"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Quarantine / Delete Now"
+                        Background="#DC2626" Foreground="White" FontWeight="SemiBold" FontSize="12" Padding="10,4"
+                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).QuarantineSelectedCommand}"/>
+              </Grid>
+            </Border>
+
+            <!-- 8-Segment Dynamic Progress Visualization -->
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Grid.Column="0" Text="Dynamic Segments (Work-Stealing):" FontSize="11.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <ItemsControl Grid.Column="1" ItemsSource="{Binding Segments}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="m:DownloadSegment">
+                    <Border BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="3" Margin="2,0" Padding="4,3" Background="{DynamicResource SurfaceBrush}"
+                            ToolTip.Tip="{Binding StateText}">
+                      <StackPanel Spacing="2">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Index, StringFormat='#{0}'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                          <TextBlock Grid.Column="1" Text="{Binding ProgressPercent, StringFormat='{}{0:0}%'}" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6" MinWidth="0"
+                                     Foreground="#0EA5E9" Background="{DynamicResource GridLineBrush}"/>
+                        <TextBlock Text="{Binding SpeedDisplay}" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Button Grid.Column="2" Content="Inspect Threads..." Margin="10,0,0,0" Padding="8,4" FontSize="11.5"
+                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenSelectedProgressCommand}"/>
+            </Grid>
+
+            <!-- Security Metadata Row: MotW + SHA-256 + VirusTotal + Latest Log -->
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,2,0,0">
+              <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="MotW:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                  <TextBlock Text="{Binding MotWDisplay}" FontSize="11.5" Foreground="{DynamicResource MotWTextFg}" FontWeight="Medium"/>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,8,0" MaxWidth="310">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="SHA-256:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                  <TextBlock Text="{Binding Sha256}" FontSize="11" FontFamily="Consolas, monospace" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="4" Padding="8,4" ClipToBounds="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <TextBlock Grid.Column="0" Text="Log:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
+                  <TextBlock Grid.Column="1" Text="{Binding LatestLog}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </Border>
+
+              <TextBlock Grid.Column="3" Text="{Binding VirusTotalSummary, StringFormat='VT: {0}'}"
+                         FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

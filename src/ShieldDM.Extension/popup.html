@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ShieldDM</title>
+  <style>
+    body {
+      width: 340px;
+      margin: 0;
+      padding: 12px;
+      font-family: "Segoe UI", sans-serif;
+      font-size: 12px;
+      background: #f5f7fa;
+      color: #1f2937;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #d1d5db;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 14px;
+      color: #0d47a1;
+    }
+    .status {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #e5e7eb;
+    }
+    .status.ok { background: #dcfce7; color: #166534; }
+    .status.warn { background: #fef3c7; color: #92400e; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      background: #fff;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #e5e7eb;
+    }
+    .section-label {
+      font-weight: 600;
+      margin: 6px 0;
+      color: #374151;
+    }
+    .media-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .media-item {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .media-meta {
+      overflow: hidden;
+      flex: 1;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #dbeafe;
+      color: #1e40af;
+      margin-right: 4px;
+    }
+    .url {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #4b5563;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+    button.dl-btn {
+      background: #1565c0;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.dl-btn:hover { background: #0d47a1; }
+    .empty {
+      color: #6b7280;
+      text-align: center;
+      padding: 16px 8px;
+      background: #fff;
+      border-radius: 6px;
+      border: 1px dashed #d1d5db;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">🛡 ShieldDM</span>
+    <span id="hostStatus" class="status">Checking...</span>
+  </div>
+
+  <div class="toggle-row">
+    <span>Auto-capture downloads (Alt+Click bypass)</span>
+    <input type="checkbox" id="captureToggle" checked />
+  </div>
+
+  <div class="section-label">Detected Media &amp; Streams</div>
+  <div id="mediaList" class="media-list">
+    <div class="empty">No streams detected on this tab yet.</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

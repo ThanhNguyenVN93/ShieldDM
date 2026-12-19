@@ -1,0 +1,135 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:ShieldDM.Models"
+        x:Class="ShieldDM.Views.DownloadProgressWindow"
+        x:DataType="m:DownloadItem"
+        Title="{Binding FileName, StringFormat='Download Progress — {0}'}"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="640" Height="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="12">
+    <!-- Bottom Action Buttons -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+        <Button Content="Open File" IsEnabled="{Binding CanOpenFile}" Click="OnOpenFileClick"/>
+        <Button Content="Open Folder" Click="OnOpenFolderClick"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="Resume" IsEnabled="{Binding CanResume}" Click="OnResumeClick"/>
+        <Button Content="Pause" IsEnabled="{Binding CanStop}" Click="OnPauseClick"/>
+        <Button Content="Minimize to Tray" Click="OnMinimizeToTrayClick" ToolTip.Tip="Hide to System Tray (shows live progress on tray icon)"/>
+        <Button Content="Close" Width="85" IsCancel="True" Click="OnCloseClick"/>
+      </StackPanel>
+    </Grid>
+
+    <TabControl>
+      <TabControl.Styles>
+        <Style Selector="TabItem">
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Padding" Value="10,6"/>
+        </Style>
+      </TabControl.Styles>
+      <!-- Tab 1: Download Status & 8 Connections -->
+      <TabItem Header="Download status">
+        <StackPanel Spacing="10" Margin="0,8,0,0">
+          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="10">
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="URL / Source:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Url}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Save to:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SavePath}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Status:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StatusDisplay}" FontSize="12" FontWeight="SemiBold" Foreground="#2563EB"/>
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Downloaded:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="3" Grid.Column="1" FontSize="12">
+                <Run Text="{Binding DownloadedDisplay}"/>
+                <Run Text=" / "/>
+                <Run Text="{Binding SizeDisplay}"/>
+              </TextBlock>
+
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="Transfer rate:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding TransferRateDisplay}" FontSize="12"/>
+
+              <TextBlock Grid.Row="5" Grid.Column="0" Text="Time left:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding TimeLeftDisplay}" FontSize="12"/>
+
+              <TextBlock Grid.Row="6" Grid.Column="0" Text="AV Security:" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+              <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding AvStatusDisplay}" FontSize="12" FontWeight="SemiBold"/>
+            </Grid>
+          </Border>
+
+          <!-- Overall Progress + Live Speed Sparkline -->
+          <StackPanel Spacing="6">
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="14" Foreground="#2563EB" Background="#E2E8F0"/>
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushToken}" BorderThickness="1" CornerRadius="6" Padding="8,6">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Live Speed Graph" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                  <TextBlock Grid.Column="1" Name="PeakSpeedText" Text="Peak: 0 KB/s" FontSize="11" Foreground="#0EA5E9"/>
+                </Grid>
+                <Canvas Name="SpeedGraphCanvas" Height="44" ClipToBounds="True"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Colored Segment Map -->
+          <ItemsControl ItemsSource="{Binding Segments}" Height="12">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="1"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="m:DownloadSegment">
+                <Border Margin="1,0" CornerRadius="2" Background="#334155" ClipToBounds="True">
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="12" MinWidth="0"
+                               Foreground="#10B981" Background="Transparent"/>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Thread Table -->
+          <DataGrid ItemsSource="{Binding Segments}" AutoGenerateColumns="False" IsReadOnly="True"
+                    Height="155" GridLinesVisibility="All" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
+                    Background="{DynamicResource SurfaceBrush}" FontSize="11.5">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="N" Binding="{Binding Index}" Width="45"/>
+              <DataGridTextColumn Header="Progress" Binding="{Binding ProgressPercent, StringFormat='{}{0:0.0}%'}" Width="108"/>
+              <DataGridTextColumn Header="Speed" Binding="{Binding SpeedDisplay}" Width="95"/>
+              <DataGridTextColumn Header="Info / Work-Stealing" Binding="{Binding StateText}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 2: Speed Limiter -->
+      <TabItem Header="Speed limiter">
+        <StackPanel Spacing="12" Margin="0,12,0,0">
+          <TextBlock Text="Per-File Bandwidth Limiter" FontWeight="SemiBold" FontSize="14"/>
+          <CheckBox Content="Enable speed limiter for this download"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Maximum speed (KB/s):" VerticalAlignment="Center"/>
+            <NumericUpDown Value="4096" Minimum="64" Maximum="1000000" Width="140" FormatString="0"/>
+          </StackPanel>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 3: Options on Completion & Security Logs -->
+      <TabItem Header="Options on completion">
+        <StackPanel Spacing="10" Margin="0,12,0,0">
+          <CheckBox IsChecked="True" Content="Apply MotW (ZoneId=3) + Run AMSI &amp; Windows Defender scan"/>
+          <CheckBox IsChecked="True" Content="Auto-unpack archive ONLY if AV result is Clean"/>
+          <CheckBox Content="Turn off / Sleep computer when all downloads complete"/>
+          <TextBlock Text="Security &amp; Engine Event Log:" FontWeight="SemiBold" FontSize="12.5" Margin="0,6,0,0"/>
+          <ListBox ItemsSource="{Binding SecurityLogs}" Height="160" FontFamily="Consolas, monospace" FontSize="11"/>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>
