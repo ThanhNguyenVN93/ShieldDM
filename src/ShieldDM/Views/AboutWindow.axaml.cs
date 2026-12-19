@@ -6,6 +6,9 @@ namespace ShieldDM.Views;
 
 public partial class AboutWindow : Window
 {
+    private readonly AppUpdaterService _updater = new();
+    private AppUpdaterService.UpdateCheckResult? _pendingUpdate;
+
     public AboutWindow()
     {
         InitializeComponent();
@@ -14,11 +17,31 @@ public partial class AboutWindow : Window
     private async void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)
     {
         CheckUpdateBtn.IsEnabled = false;
-        UpdateStatusText.Text = "Checking...";
         try
         {
-            var updater = new AppUpdaterService();
-            var res = await updater.CheckForUpdateAsync();
+            if (_pendingUpdate is not null && _pendingUpdate.UpdateAvailable)
+            {
+                UpdateStatusText.Text = $"Downloading {_pendingUpdate.LatestVersion}...";
+                string staging = Path.Combine(Path.GetTempPath(), "ShieldDM_Update");
+                bool staged = await _updater.DownloadAndStageUpdateAsync(_pendingUpdate, staging);
+                if (staged)
+                {
+                    UpdateStatusText.Text = "Applying update & restarting...";
+                    AppUpdaterService.LaunchSwapScriptAndExit(
+                        Path.Combine(staging, "extracted"),
+                        AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+                    Environment.Exit(0);
+                    return;
+                }
+
+                UpdateStatusText.Text = "Auto-update verification failed; open Releases page.";
+                _pendingUpdate = null;
+                CheckUpdateBtn.Content = "Check for Updates";
+                return;
+            }
+
+            UpdateStatusText.Text = "Checking...";
+            var res = await _updater.CheckForUpdateAsync();
             if (res is null)
             {
                 UpdateStatusText.Text = "Offline or GitHub unreachable.";
@@ -29,7 +52,9 @@ public partial class AboutWindow : Window
             }
             else
             {
-                UpdateStatusText.Text = $"New version {res.LatestVersion} available!";
+                _pendingUpdate = res;
+                CheckUpdateBtn.Content = $"Install {res.LatestVersion}";
+                UpdateStatusText.Text = $"New version {res.LatestVersion} ready!";
             }
         }
         finally
