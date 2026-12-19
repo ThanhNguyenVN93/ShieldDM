@@ -18,6 +18,7 @@
     <Menu DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,0,0,1" Padding="4,2">
       <MenuItem Header="_Tasks">
         <MenuItem Header="Add new download..." InputGesture="Ctrl+N" Command="{Binding OpenAddUrlCommand}"/>
+        <MenuItem Header="Add batch download from clipboard" Click="OnBatchFromClipboardClick"/>
         <MenuItem Header="Add Torrent / Magnet..." Command="{Binding OpenAddUrlCommand}"/>
         <MenuItem Header="Download YouTube Playlist..." Command="{Binding OpenPlaylistCommand}"/>
         <MenuItem Header="Site Grabber (Scan Webpage)..." Command="{Binding OpenSiteGrabberCommand}"/>
@@ -31,6 +32,7 @@
       <MenuItem Header="_File">
         <MenuItem Header="Open File" IsEnabled="{Binding SelectedDownload.CanOpenFile, FallbackValue=False}" Click="OnOpenSelectedFileClick"/>
         <MenuItem Header="Open Progress Window" IsEnabled="{Binding HasSelection}" Command="{Binding OpenSelectedProgressCommand}"/>
+        <MenuItem Header="Redownload" IsEnabled="{Binding HasSelection}" Command="{Binding ReDownloadSelectedCommand}"/>
         <Separator/>
         <MenuItem Header="Export Backup (.json)..." Click="OnExportBackupClick"/>
         <MenuItem Header="Import Backup (.json)..." Click="OnImportBackupClick"/>
@@ -44,6 +46,15 @@
         <MenuItem Header="Stop All" Command="{Binding StopAllCommand}"/>
         <Separator/>
         <MenuItem Header="Delete Completed" Command="{Binding DeleteCompletedCommand}"/>
+        <Separator/>
+        <MenuItem Header="Find..." InputGesture="Ctrl+F" Click="OnFindClick"/>
+        <MenuItem Header="Speed Limiter">
+          <MenuItem Header="Unlimited (0 KB/s)" Tag="0" Click="OnSetSpeedLimitClick"/>
+          <MenuItem Header="512 KB/s" Tag="512" Click="OnSetSpeedLimitClick"/>
+          <MenuItem Header="2 MB/s (2048 KB/s)" Tag="2048" Click="OnSetSpeedLimitClick"/>
+          <MenuItem Header="5 MB/s (5120 KB/s)" Tag="5120" Click="OnSetSpeedLimitClick"/>
+          <MenuItem Header="10 MB/s (10240 KB/s)" Tag="10240" Click="OnSetSpeedLimitClick"/>
+        </MenuItem>
         <Separator/>
         <MenuItem Header="Scheduler..." Command="{Binding OpenSchedulerCommand}"/>
         <MenuItem Header="Copy Remote WebUI URL (Phone/LAN)" Click="OnCopyRemoteWebUiUrlClick"/>
@@ -60,6 +71,11 @@
         <MenuItem Header="Toggle Categories Panel" Command="{Binding ToggleCategoriesPanelCommand}"/>
         <MenuItem Header="Toggle Details &amp; Segments Panel" Command="{Binding ToggleDetailsPanelCommand}"/>
         <MenuItem Header="Toggle Floating Drop Basket" Command="{Binding ToggleDropBasketCommand}"/>
+        <MenuItem Header="Arrange files">
+          <MenuItem Header="By Name" Click="OnSortByNameClick"/>
+          <MenuItem Header="By Size" Click="OnSortBySizeClick"/>
+          <MenuItem Header="By Status" Click="OnSortByStatusClick"/>
+        </MenuItem>
         <MenuItem Header="Switch Language (English / Tiếng Việt)" Command="{Binding ToggleLanguageCommand}"/>
         <Separator/>
         <MenuItem Header="Live Progress Simulation">
@@ -79,6 +95,10 @@
       </MenuItem>
 
       <MenuItem Header="_Help">
+        <MenuItem Header="ShieldDM Home Page" Click="OnOpenHomePageClick"/>
+        <MenuItem Header="Report Issue / Support" Click="OnOpenSupportClick"/>
+        <Separator/>
+        <MenuItem Header="Check for updates..." Command="{Binding OpenAboutCommand}"/>
         <MenuItem Header="About ShieldDM..." Command="{Binding OpenAboutCommand}"/>
       </MenuItem>
     </Menu>
@@ -199,7 +219,7 @@
 
         <!-- Search Box & Theme Toggle on Right -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="8,0,4,0">
-          <TextBox Width="200" Watermark="Filter files or URLs..." Text="{Binding SearchQuery}"
+          <TextBox Name="SearchBox" Width="200" Watermark="Filter files or URLs..." Text="{Binding SearchQuery}"
                    FontSize="12" VerticalContentAlignment="Center"/>
           <Button Content="{Binding SnailModeLabel}" Command="{Binding ToggleSnailModeCommand}"
                   Padding="10,5" FontSize="11.5" ToolTip.Tip="1-Click Snail Mode (512 KB/s vs Unlimited)"/>

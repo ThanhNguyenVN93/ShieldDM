@@ -349,6 +349,64 @@ public partial class MainWindow : Window
         if (saved == true) vm.SaveOptions();
     }
 
+    private async void OnBatchFromClipboardClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            string? text = clipboard is not null ? await clipboard.GetTextAsync() : null;
+            var urls = Services.BatchLinkExtractor.ExtractUrls(text);
+            if (urls.Count == 0)
+            {
+                vm.SetToast("No HTTP/HTTPS/Magnet URLs found in clipboard.");
+                return;
+            }
+            int added = 0;
+            foreach (var u in urls)
+            {
+                string name = Services.FileNameSanitizer.ExtractFromContentDisposition(null, u);
+                vm.AddNewDownload(u, name, Path.Combine(vm.Options.DefaultSaveFolder, name), "Programs", "Main", string.Empty, startImmediately: true);
+                added++;
+            }
+            vm.SetToast($"Queued {added} batch download(s) from clipboard.");
+        }
+        catch (Exception ex)
+        {
+            vm.SetToast($"Clipboard batch failed: {ex.Message}");
+        }
+    }
+
+    private void OnFindClick(object? sender, RoutedEventArgs e)
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnSetSpeedLimitClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        if (sender is MenuItem mi && int.TryParse(mi.Tag?.ToString(), out int kb))
+        {
+            vm.SetSpeedLimitKb(kb);
+        }
+    }
+
+    private void OnSortByNameClick(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.SortDownloads("name");
+    private void OnSortBySizeClick(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.SortDownloads("size");
+    private void OnSortByStatusClick(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.SortDownloads("status");
+
+    private void OnOpenHomePageClick(object? sender, RoutedEventArgs e) =>
+        OpenExternalUrl("https://github.com/ThanhNguyenVN93/ShieldDM");
+
+    private void OnOpenSupportClick(object? sender, RoutedEventArgs e) =>
+        OpenExternalUrl("https://github.com/ThanhNguyenVN93/ShieldDM/issues");
+
+    private static void OpenExternalUrl(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+    }
+
     private void OnExitClick(object? sender, RoutedEventArgs e)
     {
         if (Avalonia.Application.Current is App app)

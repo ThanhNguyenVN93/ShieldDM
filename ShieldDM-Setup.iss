@@ -2,7 +2,7 @@
 ; Compile with: iscc.exe ShieldDM-Setup.iss (after running .\publish-release.ps1)
 
 #define MyAppName "ShieldDM"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "ShieldDM"
 #define MyAppExeName "ShieldDM.exe"
 
