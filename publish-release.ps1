@@ -52,7 +52,7 @@ Get-ChildItem $dist -File | Where-Object { $_.Extension -in ".exe", ".dll" } | F
 Write-Host "Release package ready at: $dist"
 
 Write-Host "Building Portable ZIP package..."
-$portableZip = Join-Path $root "dist\ShieldDM-Portable-1.0.1.zip"
+$portableZip = Join-Path $root "dist\ShieldDM-Portable-1.0.2.zip"
 $stage = Join-Path $root "dist\_portable_stage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 if (Test-Path $portableZip) { Remove-Item -Force $portableZip }
@@ -63,6 +63,8 @@ Set-Content -Path (Join-Path $stage ".portable") -Value "ShieldDM Portable Mode 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $portableZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item -Recurse -Force $stage
+$zipHash = (Get-FileHash $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+Add-Content -Path $checksumFile -Value "$zipHash  $(Split-Path -Leaf $portableZip)" -Encoding UTF8
 Write-Host "Portable ZIP ready at: $portableZip"
 
 # Build Inno Setup 6 installer if ISCC.exe is available
@@ -75,7 +77,7 @@ $iscc = @(
 if ($iscc) {
     Write-Host "Compiling Inno Setup installer..."
     & $iscc (Join-Path $root "ShieldDM-Setup.iss")
-    $setupExe = Join-Path $root "dist\Installer\ShieldDM-Setup-1.0.1.exe"
+    $setupExe = Join-Path $root "dist\Installer\ShieldDM-Setup-1.0.2.exe"
     if (-not [string]::IsNullOrWhiteSpace($SignPfxPath) -and (Test-Path $SignPfxPath) -and $signtool -and (Test-Path $setupExe)) {
         & $signtool.FullName sign /f $SignPfxPath /p $SignPfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $setupExe
     }
