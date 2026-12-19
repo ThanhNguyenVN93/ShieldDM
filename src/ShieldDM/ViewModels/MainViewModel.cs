@@ -112,9 +112,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _ = Task.Run(() => _logMaintenance.RunStartupMaintenance());
         _ytDlpUpdater = new YtDlpUpdaterService(_paths, _logMaintenance);
         _ = Task.Run(() => _ytDlpUpdater.RunBackgroundMaintenanceAsync());
+        _ = Task.Run(() => new AppUpdaterService().RunBackgroundCheckAndStageAsync(_paths, msg => Dispatcher.UIThread.Post(() => SetToast(msg))));
         _ytDlpEngine = new YtDlpEngine(_paths, _db, Options, _ytDlpUpdater);
         _ytDlpEngine.DownloadCompleted += OnRealDownloadCompleted;
-        _hlsEngine = new HlsDownloadEngine(_paths, _db, Options, _ytDlpEngine);
+        _hlsEngine = new HlsDownloadEngine(_paths, _db, Options, _ytDlpEngine, _ytDlpUpdater);
         _hlsEngine.DownloadCompleted += OnRealDownloadCompleted;
         _startupService = new StartupService();
         _logMaintenance.WriteAppLog(_startupService.SyncStartup(Options.LaunchAtStartup));
