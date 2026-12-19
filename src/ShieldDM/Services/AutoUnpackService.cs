@@ -79,10 +79,18 @@ public sealed class AutoUnpackService
 
                     Directory.CreateDirectory(extractDirFull);
 
+                    long maxAllowedActualBytes = Math.Min(
+                        MaxExtractBytesHardCap,
+                        archiveSize > 0 ? Math.Max(200L * 1024 * 1024, archiveSize * 50) : MaxExtractBytesHardCap);
+                    long actualWrittenTotal = 0;
+                    byte[] copyBuf = new byte[81920];
+
                     foreach (var entry in archive.Entries)
                     {
                         ct.ThrowIfCancellationRequested();
                         string destPath = Path.GetFullPath(Path.Combine(extractDirFull, entry.FullName));
+                        if (!destPath.StartsWith(extractDirFull, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException($"Zip Slip blocked: {entry.FullName}");
 
                         if (string.IsNullOrEmpty(entry.Name))
                         {
@@ -94,7 +102,17 @@ public sealed class AutoUnpackService
                         if (!string.IsNullOrWhiteSpace(entryDir))
                             Directory.CreateDirectory(entryDir);
 
-                        entry.ExtractToFile(destPath, overwrite: true);
+                        using var inStream = entry.Open();
+                        using var outStream = File.Create(destPath);
+                        int read;
+                        while ((read = inStream.Read(copyBuf, 0, copyBuf.Length)) > 0)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            actualWrittenTotal += read;
+                            if (actualWrittenTotal > maxAllowedActualBytes)
+                                throw new InvalidOperationException("Zip Bomb protection triggered during extraction (actual stream exceeded safe limit).");
+                            outStream.Write(copyBuf, 0, read);
+                        }
                     }
                 }
 

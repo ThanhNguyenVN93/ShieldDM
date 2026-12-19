@@ -88,6 +88,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public event Action<string?>? RequestOpenPlaylist;
     public event Action<string>? RequestOpenQuarantine;
     public event Action<bool>? RequestToggleDropBasket;
+    public event Action<DownloadItem>? RequestShowScanningToast;
     public event Action<DownloadItem>? RequestShowCompletionToast;
     public event Action<DownloadItem>? RequestOpenProgressDialog;
 
@@ -645,6 +646,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(priorityFile))
             {
                 item.SavePath = priorityFile;
+                ShowToast(Options.UseVietnameseUi
+                ? $"Đã tải xong '{item.FileName}' — đang quét virus..."
+                : $"Download complete '{item.FileName}' — scanning for viruses...");
+                RequestShowScanningToast?.Invoke(item);
                 await _avScanner.ScanAsync(item);
             }
 
@@ -675,6 +680,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 _db.AddSecurityLog(item.Id, msg);
             }
 
+            ShowToast(Options.UseVietnameseUi
+                ? $"Đã tải xong '{item.FileName}' — đang quét virus..."
+                : $"Download complete '{item.FileName}' — scanning for viruses...");
+            RequestShowScanningToast?.Invoke(item);
             await _avScanner.ScanAsync(item);
             if (item.AvState == AvSecurityState.PasswordProtected)
             {
@@ -861,7 +870,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim().TrimStart('.').ToUpperInvariant());
             bool isVideoSite = YtDlpEngine.IsVideoSiteUrl(url);
-            if (!isVideoSite && (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext))) return;
+            bool isKnownDirectDownload = uri.AbsolutePath.EndsWith("/_layouts/15/download.aspx", StringComparison.OrdinalIgnoreCase);
+            if (!isVideoSite && !isKnownDirectDownload && (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext))) return;
         }
 
         if (Options.ShowStartDownloadDialog)
@@ -1315,11 +1325,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RequestToggleDropBasket?.Invoke(_showDropBasket);
     }
 
+    public string LblMenuTasks => Options.UseVietnameseUi ? "_Tác vụ" : "_Tasks";
+    public string LblMenuFile => Options.UseVietnameseUi ? "_Tệp" : "_File";
+    public string LblMenuDownloads => Options.UseVietnameseUi ? "_Tải xuống" : "_Downloads";
+    public string LblMenuView => Options.UseVietnameseUi ? "_Hiển thị" : "_View";
+    public string LblMenuSecurity => Options.UseVietnameseUi ? "_Bảo mật" : "_Security";
+    public string LblMenuHelp => Options.UseVietnameseUi ? "_Trợ giúp" : "_Help";
+
     public string LblAddUrl => Options.UseVietnameseUi ? "Thêm URL" : "Add URL";
     public string LblResume => Options.UseVietnameseUi ? "Tiếp tục" : "Resume";
     public string LblStop => Options.UseVietnameseUi ? "Tạm dừng" : "Stop";
     public string LblStopAll => Options.UseVietnameseUi ? "Dừng hết" : "Stop All";
     public string LblDelete => Options.UseVietnameseUi ? "Xóa" : "Delete";
+    public string LblDeleteCompleted => Options.UseVietnameseUi ? "Xóa xong" : "Del. Comp.";
+    public string LblOptions => Options.UseVietnameseUi ? "Tùy chọn" : "Options";
+    public string LblScheduler => Options.UseVietnameseUi ? "Lập lịch" : "Scheduler";
+    public string LblStartQueue => Options.UseVietnameseUi ? "Chạy hàng đợi" : "Start Queue";
+    public string LblStopQueue => Options.UseVietnameseUi ? "Dừng hàng đợi" : "Stop Queue";
+    public string LblAvScan => Options.UseVietnameseUi ? "Quét AV" : "AV Scan";
+    public string LblSearchWatermark => Options.UseVietnameseUi ? "Lọc tệp hoặc URL..." : "Filter files or URLs...";
     public string LblCategories => Options.UseVietnameseUi ? "Phân loại" : "Categories";
 
     [RelayCommand]
@@ -1332,11 +1356,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void NotifyLanguageChanged()
     {
+        OnPropertyChanged(nameof(LblMenuTasks));
+        OnPropertyChanged(nameof(LblMenuFile));
+        OnPropertyChanged(nameof(LblMenuDownloads));
+        OnPropertyChanged(nameof(LblMenuView));
+        OnPropertyChanged(nameof(LblMenuSecurity));
+        OnPropertyChanged(nameof(LblMenuHelp));
         OnPropertyChanged(nameof(LblAddUrl));
         OnPropertyChanged(nameof(LblResume));
         OnPropertyChanged(nameof(LblStop));
         OnPropertyChanged(nameof(LblStopAll));
         OnPropertyChanged(nameof(LblDelete));
+        OnPropertyChanged(nameof(LblDeleteCompleted));
+        OnPropertyChanged(nameof(LblOptions));
+        OnPropertyChanged(nameof(LblScheduler));
+        OnPropertyChanged(nameof(LblStartQueue));
+        OnPropertyChanged(nameof(LblStopQueue));
+        OnPropertyChanged(nameof(LblAvScan));
+        OnPropertyChanged(nameof(LblSearchWatermark));
         OnPropertyChanged(nameof(LblCategories));
     }
 

@@ -67,6 +67,10 @@ public sealed partial class YtDlpEngine : IDisposable
 
     public static async Task<PlaylistInfo?> FetchPlaylistEntriesAsync(string url, AppPathsService? paths = null, CancellationToken ct = default)
     {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsedUri) ||
+            (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+            return null;
+
         string? ytDlpPath = FindYtDlpExecutable(paths);
         if (string.IsNullOrEmpty(ytDlpPath)) return null;
 
@@ -75,7 +79,6 @@ public sealed partial class YtDlpEngine : IDisposable
             StartInfo = new ProcessStartInfo
             {
                 FileName = ytDlpPath,
-                Arguments = $"--flat-playlist -J --no-warnings --encoding utf-8 \"{url}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -84,12 +87,22 @@ public sealed partial class YtDlpEngine : IDisposable
                 StandardErrorEncoding = Encoding.UTF8
             }
         };
+        proc.StartInfo.ArgumentList.Add("--flat-playlist");
+        proc.StartInfo.ArgumentList.Add("-J");
+        proc.StartInfo.ArgumentList.Add("--no-warnings");
+        proc.StartInfo.ArgumentList.Add("--encoding");
+        proc.StartInfo.ArgumentList.Add("utf-8");
+        proc.StartInfo.ArgumentList.Add("--");
+        proc.StartInfo.ArgumentList.Add(parsedUri.AbsoluteUri);
 
         proc.Start();
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
-        string json = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+        var outTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+        var errTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+        string json = await outTask;
         await proc.WaitForExitAsync(timeoutCts.Token);
+        await errTask;
 
         if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(json))
             return null;
@@ -288,6 +301,12 @@ public sealed partial class YtDlpEngine : IDisposable
                 : _options.VideoFolder;
             Directory.CreateDirectory(saveDir);
 
+            if (!Uri.TryCreate(item.Url, UriKind.Absolute, out var parsedUrl) ||
+                (parsedUrl.Scheme != Uri.UriSchemeHttp && parsedUrl.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException("Unsupported URL scheme for yt-dlp.");
+            }
+
             string baseName = Path.GetFileNameWithoutExtension(item.FileName);
             string outputTemplate = !string.IsNullOrWhiteSpace(baseName) &&
                                     !baseName.Equals("watch", StringComparison.OrdinalIgnoreCase) &&
@@ -308,7 +327,7 @@ public sealed partial class YtDlpEngine : IDisposable
             if (!string.IsNullOrEmpty(ffmpegPath))
             {
                 args.Add("--ffmpeg-location");
-                args.Add($"\"{ffmpegPath}\"");
+                args.Add(ffmpegPath);
                 if (!item.IsSubtitleDownload)
                 {
                     args.Add("--embed-metadata");
@@ -319,12 +338,13 @@ public sealed partial class YtDlpEngine : IDisposable
             if (!string.IsNullOrWhiteSpace(_options.CookiesFilePath) && File.Exists(_options.CookiesFilePath))
             {
                 args.Add("--cookies");
-                args.Add($"\"{_options.CookiesFilePath}\"");
+                args.Add(_options.CookiesFilePath);
             }
 
             if (item.IsSubtitleDownload)
             {
-                string lang = string.IsNullOrWhiteSpace(item.SubtitleLang) ? "en" : item.SubtitleLang;
+                string rawLang = string.IsNullOrWhiteSpace(item.SubtitleLang) ? "en" : item.SubtitleLang.Trim();
+                string lang = Regex.IsMatch(rawLang, @"^[a-zA-Z0-9,._-]{1,32}$") ? rawLang : "en";
                 args.Add("--skip-download");
                 args.Add("--write-subs");
                 args.Add("--write-auto-subs");
@@ -342,34 +362,35 @@ public sealed partial class YtDlpEngine : IDisposable
             else if (string.Equals(item.PreferredFormatId, "max720", StringComparison.OrdinalIgnoreCase))
             {
                 args.Add("-f");
-                args.Add("\"bv*[height<=720]+ba/b\"");
+                args.Add("bv*[height<=720]+ba/b");
                 args.Add("--merge-output-format");
                 args.Add("mp4");
             }
             else if (string.Equals(item.PreferredFormatId, "max480", StringComparison.OrdinalIgnoreCase))
             {
                 args.Add("-f");
-                args.Add("\"bv*[height<=480]+ba/b\"");
+                args.Add("bv*[height<=480]+ba/b");
                 args.Add("--merge-output-format");
                 args.Add("mp4");
             }
-            else if (!string.IsNullOrWhiteSpace(item.PreferredFormatId))
+            else if (!string.IsNullOrWhiteSpace(item.PreferredFormatId) &&
+                     Regex.IsMatch(item.PreferredFormatId.Trim(), @"^[a-zA-Z0-9_+./-]{1,64}$"))
             {
                 args.Add("-f");
-                args.Add($"\"{item.PreferredFormatId}+bestaudio/best\"");
+                args.Add($"{item.PreferredFormatId.Trim()}+bestaudio/best");
                 args.Add("--merge-output-format");
                 args.Add("mp4");
             }
             else
             {
                 args.Add("-f");
-                args.Add("\"bv*+ba/b\"");
+                args.Add("bv*+ba/b");
                 args.Add("--merge-output-format");
                 args.Add("mp4");
             }
 
             args.Add("-o");
-            args.Add($"\"{outputTemplate}\"");
+            args.Add(outputTemplate);
 
             if (_options.SpeedLimitKbPerSec > 0)
             {
@@ -377,14 +398,14 @@ public sealed partial class YtDlpEngine : IDisposable
                 args.Add($"{_options.SpeedLimitKbPerSec}K");
             }
 
-            args.Add($"\"{item.Url}\"");
+            args.Add("--");
+            args.Add(parsedUrl.AbsoluteUri);
 
             proc = new Process
             {
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = ytDlpPath,
-                    Arguments = string.Join(" ", args),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -393,6 +414,8 @@ public sealed partial class YtDlpEngine : IDisposable
                     StandardErrorEncoding = Encoding.UTF8
                 }
             };
+            foreach (var a in args)
+                proc.StartInfo.ArgumentList.Add(a);
 
             proc.Start();
             Log(item, $"yt-dlp started -> {saveDir}");

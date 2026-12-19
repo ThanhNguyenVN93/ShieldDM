@@ -1,3 +1,4 @@
+using System.Xml;
 using System.Xml.Linq;
 
 namespace ShieldDM.Services;
@@ -40,7 +41,16 @@ public static class MetalinkService
     {
         try
         {
-            var doc = XDocument.Parse(xml);
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 2_000_000,
+                MaxCharactersFromEntities = 0
+            };
+            using var sr = new StringReader(xml);
+            using var reader = XmlReader.Create(sr, settings);
+            var doc = XDocument.Load(reader);
             var fileEl = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "file");
             if (fileEl is null) return null;
 

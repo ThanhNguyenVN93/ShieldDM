@@ -48,7 +48,7 @@ public sealed class RemoteWebUiService : IDisposable
 
         if (string.IsNullOrWhiteSpace(_options.RemoteWebUiToken))
         {
-            _options.RemoteWebUiToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+            _options.RemoteWebUiToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         }
         Token = _options.RemoteWebUiToken;
 
@@ -103,9 +103,27 @@ public sealed class RemoteWebUiService : IDisposable
         }
     }
 
+    private static bool FixedTimeTokenEquals(string? provided, string expected)
+    {
+        if (string.IsNullOrEmpty(provided) || string.IsNullOrEmpty(expected))
+            return false;
+        byte[] a = Encoding.UTF8.GetBytes(provided);
+        byte[] b = Encoding.UTF8.GetBytes(expected);
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
+    private static bool IsAllowedRemoteUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || url.Length > 4096) return false;
+        if (url.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) return true;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
+
     private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
     {
         using (client)
+        try
         {
             client.ReceiveTimeout = 5000;
             client.SendTimeout = 5000;
@@ -136,8 +154,11 @@ public sealed class RemoteWebUiService : IDisposable
                 .Split(':', 2)[1].Trim();
             string? queryToken = ExtractQueryParam(query, "token");
 
-            if (!string.Equals(queryToken, Token, StringComparison.Ordinal) &&
-                !string.Equals(authHeader, $"Bearer {Token}", StringComparison.Ordinal))
+            bool bearerValid = authHeader is not null &&
+                               authHeader.StartsWith("Bearer ", StringComparison.Ordinal) &&
+                               FixedTimeTokenEquals(authHeader[7..], Token);
+
+            if (!FixedTimeTokenEquals(queryToken, Token) && !bearerValid)
             {
                 await WriteResponseAsync(stream, 401, "application/json", "{\"ok\":false,\"error\":\"Invalid or missing token\"}", ct);
                 return;
@@ -170,15 +191,28 @@ public sealed class RemoteWebUiService : IDisposable
 
             if (method == "POST" && path == "/api/add")
             {
-                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
-                string? url = doc.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
-                if (string.IsNullOrWhiteSpace(url))
+                JsonDocument doc;
+                try
                 {
-                    await WriteResponseAsync(stream, 400, "application/json", "{\"ok\":false,\"error\":\"Missing url\"}", ct);
+                    doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                }
+                catch (JsonException)
+                {
+                    await WriteResponseAsync(stream, 400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}", ct);
                     return;
                 }
 
-                Dispatcher.UIThread.Post(() => _onAddUrl(url.Trim()));
+                using (doc)
+                {
+                    string? url = doc.RootElement.TryGetProperty("url", out var u) ? u.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(url) || !IsAllowedRemoteUrl(url))
+                    {
+                        await WriteResponseAsync(stream, 400, "application/json", "{\"ok\":false,\"error\":\"Invalid or unsupported URL scheme\"}", ct);
+                        return;
+                    }
+
+                    Dispatcher.UIThread.Post(() => _onAddUrl(url));
+                }
                 await WriteResponseAsync(stream, 200, "application/json", "{\"ok\":true}", ct);
                 return;
             }
@@ -199,13 +233,17 @@ public sealed class RemoteWebUiService : IDisposable
 
             await WriteResponseAsync(stream, 404, "application/json", "{\"ok\":false,\"error\":\"Not found\"}", ct);
         }
+        catch
+        {
+            // Ignore malformed client disconnects / socket timeouts
+        }
     }
 
     private static async Task WriteResponseAsync(NetworkStream stream, int code, string contentType, string content, CancellationToken ct)
     {
         byte[] bodyBytes = Encoding.UTF8.GetBytes(content);
         string statusText = code switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", _ => "Not Found" };
-        string headers = $"HTTP/1.1 {code} {statusText}\r\nContent-Type: {contentType}\r\nContent-Length: {bodyBytes.Length}\r\nConnection: close\r\n\r\n";
+        string headers = $"HTTP/1.1 {code} {statusText}\r\nContent-Type: {contentType}\r\nContent-Length: {bodyBytes.Length}\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
         byte[] headerBytes = Encoding.ASCII.GetBytes(headers);
 
         await stream.WriteAsync(headerBytes, ct);
@@ -280,18 +318,25 @@ public sealed class RemoteWebUiService : IDisposable
     <div id="list">Loading...</div>
   </div>
 <script>
-const tok = "{{token}}";
+const tok = {{JsonSerializer.Serialize(token)}};
+if (window.location.search.includes('token=')) {
+  try { history.replaceState(null, '', '/'); } catch {}
+}
+const authHeaders = { 'Authorization': 'Bearer ' + tok };
+function escHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 async function sendUrl(){
   const u = document.getElementById('url').value.trim();
   if(!u) return;
-  const r = await fetch('/api/add?token='+tok,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u})});
+  const r = await fetch('/api/add',{method:'POST',headers:{...authHeaders,'Content-Type':'application/json'},body:JSON.stringify({url:u})});
   const d = await r.json();
   document.getElementById('msg').textContent = d.ok ? '✓ Sent to ShieldDM!' : ('Error: '+d.error);
   if(d.ok) document.getElementById('url').value = '';
   load();
 }
 async function cmd(c){
-  await fetch('/api/queue/'+c+'?token='+tok,{method:'POST'});
+  await fetch('/api/queue/'+c,{method:'POST',headers:authHeaders});
   load();
 }
 function sparkSvg(hist){
@@ -301,11 +346,11 @@ function sparkSvg(hist){
   return `<svg width="${w}" height="${h}" style="vertical-align:middle;margin-right:6px"><polyline fill="none" stroke="#38bdf8" stroke-width="1.5" points="${pts}"/></svg>`;
 }
 async function load(){
-  const r = await fetch('/api/status?token='+tok);
+  const r = await fetch('/api/status',{headers:authHeaders});
   const d = await r.json();
   const el = document.getElementById('list');
   if(!d.ok || !d.items.length){ el.textContent = 'No downloads yet.'; return; }
-  el.innerHTML = d.items.map(i => `<div class="item"><div style="overflow:hidden"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i.fileName}</div><div class="meta">${sparkSvg(i.speedHistory)}${i.size} • ${i.status} • ${i.speed}</div></div><div style="white-space:nowrap">${i.av}</div></div>`).join('');
+  el.innerHTML = d.items.map(i => `<div class="item"><div style="overflow:hidden"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(i.fileName)}</div><div class="meta">${sparkSvg(i.speedHistory)}${escHtml(i.size)} • ${escHtml(i.status)} • ${escHtml(i.speed)}</div></div><div style="white-space:nowrap">${escHtml(i.av)}</div></div>`).join('');
 }
 load(); setInterval(load, 2000);
 </script>

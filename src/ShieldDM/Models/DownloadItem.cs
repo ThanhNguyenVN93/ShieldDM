@@ -27,8 +27,16 @@ public enum AvSecurityState
 public partial class DownloadSegment : ObservableObject
 {
     public int Index { get; init; }
-    public long StartByte { get; set; }
-    public long EndByte { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalBytes))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    private long _startByte;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalBytes))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    private long _endByte;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercent))]

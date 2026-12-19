@@ -34,6 +34,8 @@ public sealed class HttpDownloadEngine : IDisposable
         var handler = new SocketsHttpHandler
         {
             MaxConnectionsPerServer = 32,
+            EnableMultipleHttp2Connections = true,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             AllowAutoRedirect = true,
             MaxAutomaticRedirections = 10,
@@ -72,7 +74,7 @@ public sealed class HttpDownloadEngine : IDisposable
 
         _httpClient = new HttpClient(handler)
         {
-            Timeout = TimeSpan.FromSeconds(45)
+            Timeout = Timeout.InfiniteTimeSpan
         };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("ShieldDM/1.0 (Windows NT 10.0; Win64; x64)");
     }
@@ -118,11 +120,47 @@ public sealed class HttpDownloadEngine : IDisposable
         public long DownloadedBytes { get; set; }
         public bool IsDone { get; set; }
         public double CurrentSpeedBps { get; set; }
+        public DateTime LastDataUtc { get; set; } = DateTime.UtcNow;
         public string StateText { get; set; } = "Connecting...";
         public readonly object Sync = new();
 
         public long CurrentOffset => StartByte + DownloadedBytes;
         public long RemainingBytes => Math.Max(0, EndByte - CurrentOffset + 1);
+    }
+
+    private readonly record struct SegmentSnapshot(
+        int Index,
+        long StartByte,
+        long EndByte,
+        long DownloadedBytes,
+        bool IsDone,
+        double SpeedBps,
+        string StateText);
+
+    private static List<SegmentSnapshot> CaptureSegmentSnapshots(List<SegmentWorkerState> workers)
+    {
+        List<SegmentWorkerState> copy;
+        lock (workers)
+        {
+            copy = workers.ToList();
+        }
+
+        var now = DateTime.UtcNow;
+        var result = new List<SegmentSnapshot>(copy.Count);
+        foreach (var w in copy)
+        {
+            lock (w.Sync)
+            {
+                double speed = w.IsDone ? 0 : w.CurrentSpeedBps;
+                if (!w.IsDone && (now - w.LastDataUtc).TotalSeconds > 2.5)
+                {
+                    speed = 0;
+                    w.CurrentSpeedBps = 0;
+                }
+                result.Add(new SegmentSnapshot(w.Index, w.StartByte, w.EndByte, w.DownloadedBytes, w.IsDone, speed, w.StateText));
+            }
+        }
+        return result;
     }
 
     private async Task RunDownloadAsync(DownloadItem item, CancellationToken ct)
@@ -186,25 +224,38 @@ public sealed class HttpDownloadEngine : IDisposable
                 item.Segments.Clear();
             }
 
+            string resolvedSavePath = item.SavePath;
             if (!isResuming)
             {
                 string resolvedName = FileNameSanitizer.ExtractFromContentDisposition(probe.ContentDisposition, probe.FinalUrl);
                 bool hasExplicitHeader = !string.IsNullOrWhiteSpace(probe.ContentDisposition);
                 if (hasExplicitHeader || string.IsNullOrWhiteSpace(item.FileName) || item.FileName == "download.bin")
                 {
-                    string dir = Path.GetDirectoryName(item.SavePath) ?? string.Empty;
+                    string oldPartPath = partPath;
+                    string dir = Path.GetDirectoryName(resolvedSavePath) ?? string.Empty;
                     string updatedSavePath = string.IsNullOrWhiteSpace(dir) ? resolvedName : Path.Combine(dir, resolvedName);
+                    string updatedTypeCode = Path.GetExtension(resolvedName).TrimStart('.').ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(updatedTypeCode)) updatedTypeCode = item.FileTypeCode;
+
+                    resolvedSavePath = updatedSavePath;
+                    partPath = updatedSavePath + ".shielddm.part";
+
+                    if (!string.Equals(oldPartPath, partPath, StringComparison.OrdinalIgnoreCase) && File.Exists(oldPartPath))
+                    {
+                        try { File.Delete(oldPartPath); } catch { }
+                    }
+
                     UpdateUi(item, () =>
                     {
                         item.FileName = resolvedName;
                         item.SavePath = updatedSavePath;
+                        item.FileTypeCode = updatedTypeCode;
                     });
-                    partPath = GetPartPath(item);
                 }
             }
 
             // Ensure target directory exists
-            string? targetDir = Path.GetDirectoryName(item.SavePath);
+            string? targetDir = Path.GetDirectoryName(resolvedSavePath);
             if (!string.IsNullOrWhiteSpace(targetDir))
                 Directory.CreateDirectory(targetDir);
 
@@ -258,7 +309,7 @@ public sealed class HttpDownloadEngine : IDisposable
             }
 
             // 3. Finalize file: rename .part -> final SavePath & compute SHA-256
-            string finalPath = GetUniqueFilePath(item.SavePath);
+            string finalPath = GetUniqueFilePath(resolvedSavePath);
             if (File.Exists(finalPath)) File.Delete(finalPath);
             File.Move(partPath, finalPath);
 
@@ -329,7 +380,9 @@ public sealed class HttpDownloadEngine : IDisposable
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, item.Url);
         ApplyBrowserHeaders(req, item);
-        using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        sendCts.CancelAfter(TimeSpan.FromSeconds(30));
+        using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, sendCts.Token);
         resp.EnsureSuccessStatusCode();
 
         await using var netStream = await resp.Content.ReadAsStreamAsync(ct);
@@ -342,7 +395,9 @@ public sealed class HttpDownloadEngine : IDisposable
 
         while (true)
         {
-            int read = await netStream.ReadAsync(buffer, ct);
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            readCts.CancelAfter(TimeSpan.FromSeconds(20));
+            int read = await netStream.ReadAsync(buffer, readCts.Token);
             if (read == 0) break;
 
             await _limiter.ThrottleAsync(read, ct);
@@ -484,35 +539,48 @@ public sealed class HttpDownloadEngine : IDisposable
                     break;
                 }
 
-                long totalDownloaded = Interlocked.Read(ref globalDownloaded);
-                double totalSpeed = 0;
-                foreach (var w in workers)
+                try
                 {
-                    lock (w.Sync)
+                    long totalDownloaded = Interlocked.Read(ref globalDownloaded);
+                    var snapshots = CaptureSegmentSnapshots(workers);
+                    double totalSpeed = 0;
+                    foreach (var s in snapshots)
                     {
-                        totalSpeed += w.IsDone ? 0 : w.CurrentSpeedBps;
+                        totalSpeed += s.IsDone ? 0 : s.SpeedBps;
+                    }
+
+                    long remaining = Math.Max(0, item.TotalBytes - totalDownloaded);
+                    string eta = totalSpeed > 100
+                        ? FormatEta(remaining / totalSpeed)
+                        : "-";
+
+                    UpdateUi(item, () =>
+                    {
+                        item.DownloadedBytes = totalDownloaded;
+                        item.SpeedBytesPerSec = totalSpeed;
+                        item.RecordSpeedSample(totalSpeed);
+                        item.TransferRateDisplay = totalSpeed > 0 ? $"{DownloadItem.FormatBytes((long)totalSpeed)}/s" : "0 B/s";
+                        item.TimeLeftDisplay = eta;
+                        ApplySegmentSnapshotsToUi(item, snapshots);
+                    });
+
+                    if ((DateTime.UtcNow - lastFlush).TotalSeconds >= 2.5)
+                    {
+                        lastFlush = DateTime.UtcNow;
+                        var dbSegments = snapshots.Select(s => new DownloadSegment
+                        {
+                            Index = s.Index,
+                            StartByte = s.StartByte,
+                            EndByte = s.EndByte,
+                            DownloadedBytes = s.DownloadedBytes,
+                            StateText = s.StateText
+                        }).ToList();
+                        _db.UpsertDownload(item, dbSegments);
                     }
                 }
-
-                long remaining = Math.Max(0, item.TotalBytes - totalDownloaded);
-                string eta = totalSpeed > 100
-                    ? FormatEta(remaining / totalSpeed)
-                    : "-";
-
-                UpdateUi(item, () =>
+                catch
                 {
-                    item.DownloadedBytes = totalDownloaded;
-                    item.SpeedBytesPerSec = totalSpeed;
-                    item.RecordSpeedSample(totalSpeed);
-                    item.TransferRateDisplay = totalSpeed > 0 ? $"{DownloadItem.FormatBytes((long)totalSpeed)}/s" : "0 B/s";
-                    item.TimeLeftDisplay = eta;
-                    SyncSegmentsToUi(item, workers);
-                });
-
-                if ((DateTime.UtcNow - lastFlush).TotalSeconds >= 2.5)
-                {
-                    lastFlush = DateTime.UtcNow;
-                    _db.UpsertDownload(item);
+                    // Never allow transient UI/DB errors to kill the progress ticker loop
                 }
             }
         }, CancellationToken.None);
@@ -582,13 +650,15 @@ public sealed class HttpDownloadEngine : IDisposable
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, activeUrl)
                 {
-                    Version = HttpVersion.Version30,
+                    Version = HttpVersion.Version11,
                     VersionPolicy = HttpVersionPolicy.RequestVersionOrLower
                 };
                 ApplyBrowserHeaders(req, item);
                 req.Headers.Range = new RangeHeaderValue(reqStart, reqEnd);
 
-                using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                sendCts.CancelAfter(TimeSpan.FromSeconds(30));
+                using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, sendCts.Token);
                 if (HostPolicyHelper.GetCongestionDelay(resp, retryCount + 1) is TimeSpan congestionDelay)
                 {
                     lock (worker.Sync)
@@ -614,8 +684,11 @@ public sealed class HttpDownloadEngine : IDisposable
 
                 while (!ct.IsCancellationRequested)
                 {
-                    int read = await stream.ReadAsync(buffer, ct);
+                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    readCts.CancelAfter(TimeSpan.FromSeconds(20));
+                    int read = await stream.ReadAsync(buffer, readCts.Token);
                     if (read == 0) break;
+                    retryCount = 0;
 
                     await _limiter.ThrottleAsync(read, ct);
 
@@ -641,6 +714,7 @@ public sealed class HttpDownloadEngine : IDisposable
                     lock (worker.Sync)
                     {
                         worker.DownloadedBytes += bytesToWrite;
+                        worker.LastDataUtc = DateTime.UtcNow;
                         if (worker.CurrentOffset > worker.EndByte)
                         {
                             worker.IsDone = true;
@@ -667,9 +741,13 @@ public sealed class HttpDownloadEngine : IDisposable
                         break;
                 }
             }
-            catch (Exception) when (!ct.IsCancellationRequested && (sources.Count > 1 || retryCount < 3))
+            catch (Exception) when (!ct.IsCancellationRequested && (sources.Count > 1 || retryCount < 10))
             {
                 retryCount++;
+                lock (worker.Sync)
+                {
+                    worker.CurrentSpeedBps = 0;
+                }
                 if (sources.Count > 1)
                 {
                     sourceIdx = (sourceIdx + 1) % sources.Count;
@@ -681,10 +759,10 @@ public sealed class HttpDownloadEngine : IDisposable
                 }
                 else
                 {
-                    int backoffMs = 400 * retryCount;
+                    int backoffMs = Math.Min(5000, 500 * retryCount);
                     lock (worker.Sync)
                     {
-                        worker.StateText = $"Retrying ({retryCount}/3)...";
+                        worker.StateText = $"Retrying ({retryCount}/10)...";
                     }
                     await Task.Delay(backoffMs, ct);
                 }
@@ -746,7 +824,8 @@ public sealed class HttpDownloadEngine : IDisposable
                 thief.EndByte = stolenEnd;
                 thief.DownloadedBytes = 0;
                 thief.IsDone = false;
-                thief.StateText = $"Stealing from #{victim.Index + 1}";
+                thief.LastDataUtc = DateTime.UtcNow;
+                thief.StateText = $"Stealing from #{victim.Index}";
             }
 
             if (oldDownloaded > 0)
@@ -755,7 +834,7 @@ public sealed class HttpDownloadEngine : IDisposable
                 {
                     allWorkers.Add(new SegmentWorkerState
                     {
-                        Index = allWorkers.Count,
+                        Index = allWorkers.Count + 1,
                         StartByte = oldStart,
                         EndByte = oldEnd,
                         DownloadedBytes = oldDownloaded,
@@ -878,39 +957,43 @@ public sealed class HttpDownloadEngine : IDisposable
 
     private static void SyncSegmentsToUi(DownloadItem item, List<SegmentWorkerState> workers)
     {
-        UpdateUi(item, () =>
+        var snapshots = CaptureSegmentSnapshots(workers);
+        UpdateUi(item, () => ApplySegmentSnapshotsToUi(item, snapshots));
+    }
+
+    private static void ApplySegmentSnapshotsToUi(DownloadItem item, IReadOnlyList<SegmentSnapshot> snapshots)
+    {
+        if (item.Segments.Count > snapshots.Count)
         {
-            if (item.Segments.Count != workers.Count)
+            item.Segments.Clear();
+        }
+
+        for (int i = 0; i < snapshots.Count; i++)
+        {
+            var s = snapshots[i];
+            string speedDisplay = s.IsDone ? "0 B/s" : $"{DownloadItem.FormatBytes((long)s.SpeedBps)}/s";
+            if (i < item.Segments.Count)
             {
-                item.Segments.Clear();
-                foreach (var w in workers)
-                {
-                    item.Segments.Add(new DownloadSegment
-                    {
-                        Index = w.Index,
-                        StartByte = w.StartByte,
-                        EndByte = w.EndByte,
-                        DownloadedBytes = w.DownloadedBytes,
-                        SpeedDisplay = w.IsDone ? "0 B/s" : $"{DownloadItem.FormatBytes((long)w.CurrentSpeedBps)}/s",
-                        StateText = w.StateText
-                    });
-                }
+                var seg = item.Segments[i];
+                seg.StartByte = s.StartByte;
+                seg.EndByte = s.EndByte;
+                seg.DownloadedBytes = s.DownloadedBytes;
+                seg.StateText = s.StateText;
+                seg.SpeedDisplay = speedDisplay;
             }
             else
             {
-                for (int i = 0; i < workers.Count; i++)
+                item.Segments.Add(new DownloadSegment
                 {
-                    var w = workers[i];
-                    var seg = item.Segments[i];
-                    lock (w.Sync)
-                    {
-                        seg.DownloadedBytes = w.DownloadedBytes;
-                        seg.StateText = w.StateText;
-                        seg.SpeedDisplay = w.IsDone ? "0 B/s" : $"{DownloadItem.FormatBytes((long)w.CurrentSpeedBps)}/s";
-                    }
-                }
+                    Index = s.Index,
+                    StartByte = s.StartByte,
+                    EndByte = s.EndByte,
+                    DownloadedBytes = s.DownloadedBytes,
+                    SpeedDisplay = speedDisplay,
+                    StateText = s.StateText
+                });
             }
-        });
+        }
     }
 
     private static void UpdateUi(DownloadItem item, Action action)

@@ -159,7 +159,32 @@ public sealed class AppUpdaterService
 
         string extractDir = Path.Combine(stagingDir, "extracted");
         if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
-        System.IO.Compression.ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+        Directory.CreateDirectory(extractDir);
+        string extractRoot = Path.GetFullPath(extractDir);
+        if (!extractRoot.EndsWith(Path.DirectorySeparatorChar))
+            extractRoot += Path.DirectorySeparatorChar;
+
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(zipPath))
+        {
+            foreach (var entry in archive.Entries)
+            {
+                string destPath = Path.GetFullPath(Path.Combine(extractDir, entry.FullName));
+                if (!destPath.StartsWith(extractRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Zip Slip blocked in update archive: {entry.FullName}");
+
+                if (string.IsNullOrEmpty(entry.Name))
+                {
+                    Directory.CreateDirectory(destPath);
+                }
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                    using var inStream = entry.Open();
+                    await using var outStream = File.Create(destPath);
+                    await inStream.CopyToAsync(outStream, ct);
+                }
+            }
+        }
         return File.Exists(Path.Combine(extractDir, "ShieldDM.exe"));
     }
 
@@ -219,40 +244,53 @@ public sealed class AppUpdaterService
         }
     }
 
+    private static string EscapePsSingleQuoted(string value) => value.Replace("'", "''");
+
     public static void LaunchSwapScriptAndExit(string extractedDir, string targetAppDir)
     {
         if (!OperatingSystem.IsWindows()) return;
         int pid = Environment.ProcessId;
         string backupDir = Path.Combine(Path.GetTempPath(), $"shielddm_rollback_{pid}");
         string script = Path.Combine(Path.GetTempPath(), $"shielddm_update_{pid}.ps1");
+        string exePath = Path.Combine(targetAppDir, "ShieldDM.exe");
         string psContent = $$"""
             $pidToWait = {{pid}}
             while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
-            $backup = "{{backupDir}}"
-            $target = "{{targetAppDir}}"
-            $src = "{{extractedDir}}"
+            $backup = '{{EscapePsSingleQuoted(backupDir)}}'
+            $target = '{{EscapePsSingleQuoted(targetAppDir)}}'
+            $src = '{{EscapePsSingleQuoted(extractedDir)}}'
+            $staging = '{{EscapePsSingleQuoted(StagingRootDir)}}'
+            $exe = '{{EscapePsSingleQuoted(exePath)}}'
+            $self = '{{EscapePsSingleQuoted(script)}}'
             try {
-                if (Test-Path $backup) { Remove-Item -Recurse -Force $backup }
+                if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
                 New-Item -ItemType Directory -Path $backup | Out-Null
-                Get-ChildItem -Path $target -File | Where-Object { $_.Extension -in ".exe", ".dll", ".json" } | Copy-Item -Destination $backup -Force
-                Copy-Item -Path "$src\*" -Destination $target -Recurse -Force
-                Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue
-                Remove-Item -Recurse -Force "{{StagingRootDir}}" -ErrorAction SilentlyContinue
+                Get-ChildItem -LiteralPath $target -File | Where-Object { $_.Extension -in '.exe', '.dll', '.json' } | Copy-Item -Destination $backup -Force
+                Copy-Item -Path (Join-Path $src '*') -Destination $target -Recurse -Force
+                Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
             } catch {
-                if (Test-Path $backup) {
-                    Copy-Item -Path "$backup\*" -Destination $target -Force -ErrorAction SilentlyContinue
+                if (Test-Path -LiteralPath $backup) {
+                    Copy-Item -Path (Join-Path $backup '*') -Destination $target -Force -ErrorAction SilentlyContinue
                 }
             }
-            Start-Process -FilePath "{{Path.Combine(targetAppDir, "ShieldDM.exe")}}"
-            Remove-Item -LiteralPath "{{script}}" -Force -ErrorAction SilentlyContinue
+            Start-Process -FilePath $exe
+            Remove-Item -LiteralPath $self -Force -ErrorAction SilentlyContinue
             """;
         File.WriteAllText(script, psContent);
-        Process.Start(new ProcessStartInfo
+        var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"",
             UseShellExecute = false,
             CreateNoWindow = true
-        });
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-WindowStyle");
+        psi.ArgumentList.Add("Hidden");
+        psi.ArgumentList.Add("-File");
+        psi.ArgumentList.Add(script);
+        Process.Start(psi);
     }
 }

@@ -350,12 +350,13 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     if (event.data?.source === "shielddm-mse") {
+      const safePageUrl = location.href;
       chrome.runtime.sendMessage({
         type: "mse_detected",
-        mimeType: event.data.mimeType,
-        pageUrl: event.data.pageUrl
+        mimeType: typeof event.data.mimeType === "string" ? event.data.mimeType.slice(0, 128) : "",
+        pageUrl: safePageUrl
       });
-      injectFloatingButton(event.data.pageUrl);
+      injectFloatingButton(safePageUrl);
     }
   });
 
@@ -372,12 +373,17 @@
     obs.observe(document.body, { childList: true, subtree: true });
   }
 
-  // Collect archive password hints from page text (e.g. "Pass: repack.me")
+  // Collect archive password hints from download pages (skip login/banking/sensitive pages)
   setTimeout(() => {
     try {
-      const hints = [];
-      const host = location.hostname.replace(/^www\./i, "");
-      if (host) hints.push(host);
+      const host = location.hostname.replace(/^www\./i, "").toLowerCase();
+      if (!host) return;
+      if (document.querySelector('input[type="password"]')) return;
+      if (/(?:^|\.)(?:bank|paypal|stripe|accounts?\.google|login\.microsoftonline|mail\.google|outlook|icloud|1password|bitwarden|lastpass|dashlane)\b/i.test(host)) {
+        return;
+      }
+
+      const hints = [host];
       const bodyText = document.body?.innerText || "";
       const matches = bodyText.matchAll(/(?:password|pass|mật khẩu|pw)\s*[:\-]\s*([^\s\r\n<>"']{2,40})/gi);
       for (const m of matches) {

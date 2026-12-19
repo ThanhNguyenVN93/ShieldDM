@@ -145,6 +145,9 @@ async function buildCookieHeader(url) {
 }
 
 async function dispatchToShieldDM({ url, fileName, referrer, category, formatId, sizeBytes, isSubtitle, subLang, showDialog }) {
+  if (typeof url !== "string" || !/^(https?:\/\/|magnet:\?)/i.test(url.trim())) {
+    return { ok: false, error: "Unsupported URL scheme" };
+  }
   const cookies = await buildCookieHeader(url);
   return await sendNative({
     action: "download",
