@@ -166,29 +166,75 @@ async function dispatchToShieldDM({ url, fileName, referrer, category, formatId,
   });
 }
 
-// 1. Intercept browser downloads (Chromium + Firefox fallback)
+const interceptedDownloadIds = new Set();
+
+function isKnownDirectDownloadUrl(url) {
+  try {
+    const u = new URL(url);
+    return /\/_layouts\/15\/download\.aspx$/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isFreshActiveDownload(item) {
+  if (!item || item.state !== "in_progress" || item.paused) return false;
+  if (item.startTime) {
+    const startMs = Date.parse(item.startTime);
+    if (Number.isFinite(startMs) && Date.now() - startMs > 60000) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function shouldInterceptDownload(item) {
+  if (!settings.enabled || Date.now() < altBypassUntil) return null;
+  if (!isFreshActiveDownload(item)) return null;
+
+  const url = item.finalUrl || item.url;
+  if (!url || url.startsWith("blob:") || url.startsWith("data:") || isExcludedUrl(url)) return null;
+
+  const ext = getExtension(item.filename, url);
+  const sizeBytes = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
+  const minBytes = settings.minAutoCaptureSizeMb * 1024 * 1024;
+  const isTorrent = ext === "TORRENT" || item.mime === "application/x-bittorrent";
+  const matchesExt = isTorrent || isKnownDirectDownloadUrl(url) || (ext && settings.capturedExtensions.has(ext));
+  const meetsSize = isTorrent || sizeBytes <= 0 || sizeBytes >= minBytes;
+  if (!matchesExt || !meetsSize) return null;
+
+  return url;
+}
+
+// 1. Intercept browser downloads (Chromium onCreated + onDeterminingFilename, Firefox fallback)
+if (chrome.downloads.onCreated) {
+  chrome.downloads.onCreated.addListener(async (item) => {
+    await settingsReady;
+    const url = shouldInterceptDownload(item);
+    if (!url) return;
+
+    interceptedDownloadIds.add(item.id);
+    chrome.downloads.pause(item.id, () => { void chrome.runtime.lastError; });
+    const res = await dispatchToShieldDM({ url, fileName: item.filename || undefined, referrer: item.referrer });
+    if (res && res.ok) {
+      chrome.downloads.cancel(item.id, () => {
+        void chrome.runtime.lastError;
+        chrome.downloads.erase({ id: item.id }, () => { void chrome.runtime.lastError; });
+      });
+    } else {
+      interceptedDownloadIds.delete(item.id);
+      chrome.downloads.resume(item.id, () => { void chrome.runtime.lastError; });
+    }
+  });
+}
+
 if (chrome.downloads.onDeterminingFilename) {
   chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-    if (!settings.enabled || Date.now() < altBypassUntil) {
-      suggest();
-      return;
+    if (interceptedDownloadIds.has(item.id)) {
+      return true;
     }
-
-    const url = item.finalUrl || item.url;
-    if (!url || url.startsWith("blob:") || url.startsWith("data:") || isExcludedUrl(url)) {
-      suggest();
-      return;
-    }
-
-    const ext = getExtension(item.filename, url);
-    const sizeBytes = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
-    const minBytes = settings.minAutoCaptureSizeMb * 1024 * 1024;
-    const isTorrent = ext === "TORRENT" || item.mime === "application/x-bittorrent";
-
-    const matchesExt = isTorrent || (ext && settings.capturedExtensions.has(ext));
-    const meetsSize = isTorrent || sizeBytes <= 0 || sizeBytes >= minBytes;
-
-    if (!matchesExt || !meetsSize) {
+    const url = shouldInterceptDownload(item);
+    if (!url) {
       suggest();
       return;
     }
@@ -196,19 +242,21 @@ if (chrome.downloads.onDeterminingFilename) {
     (async () => {
       try {
         await settingsReady;
-        if (!settings.enabled || Date.now() < altBypassUntil) {
+        const confirmedUrl = shouldInterceptDownload(item);
+        if (!confirmedUrl) {
           suggest();
           return;
         }
         const res = await dispatchToShieldDM({
-          url,
+          url: confirmedUrl,
           fileName: item.filename,
           referrer: item.referrer
         });
 
         if (res && res.ok) {
           chrome.downloads.cancel(item.id, () => {
-            chrome.downloads.erase({ id: item.id });
+            void chrome.runtime.lastError;
+            chrome.downloads.erase({ id: item.id }, () => { void chrome.runtime.lastError; });
           });
         } else {
           suggest();
@@ -219,25 +267,6 @@ if (chrome.downloads.onDeterminingFilename) {
     })();
 
     return true;
-  });
-} else if (chrome.downloads.onCreated) {
-  // Firefox MV3 fallback
-  chrome.downloads.onCreated.addListener(async (item) => {
-    if (!settings.enabled || Date.now() < altBypassUntil) return;
-    const url = item.finalUrl || item.url;
-    if (!url || url.startsWith("blob:") || url.startsWith("data:") || isExcludedUrl(url)) return;
-
-    const ext = getExtension(item.filename, url);
-    const sizeBytes = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
-    const minBytes = settings.minAutoCaptureSizeMb * 1024 * 1024;
-    const isTorrent = ext === "TORRENT" || item.mime === "application/x-bittorrent";
-    if (!isTorrent && (!ext || !settings.capturedExtensions.has(ext) || (sizeBytes > 0 && sizeBytes < minBytes))) return;
-
-    const res = await dispatchToShieldDM({ url, fileName: item.filename, referrer: item.referrer });
-    if (res && res.ok) {
-      chrome.downloads.cancel(item.id).catch(() => {});
-      chrome.downloads.erase({ id: item.id }).catch(() => {});
-    }
   });
 }
 

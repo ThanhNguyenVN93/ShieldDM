@@ -24,7 +24,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const items = [...(resp.media || [])];
-    const isVideoPage = /^https?:\/\/(www\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/)/i.test(tab.url || "");
+    const isVideoPage = /^https?:\/\/([^/]+\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch)/i.test(tab.url || "");
     if (isVideoPage && !items.some((x) => x.url === tab.url)) {
       items.unshift({
         url: tab.url,
@@ -65,7 +65,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             type: "send_download",
             url: item.url,
             fileName: item.type === "YT-DLP" && item.label
-              ? item.label.replace(/\s*-\s*YouTube$/i, "").trim() + ".mp4"
+              ? item.label.replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "").trim() + ".mp4"
               : undefined,
             referrer: tab.url,
             category: "Video"

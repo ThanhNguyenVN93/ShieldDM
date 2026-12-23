@@ -8,12 +8,15 @@ namespace ShieldDM.Views;
 public partial class DownloadCompleteWindow : Window
 {
     private readonly DownloadItem _item;
+    private readonly string? _archivePasswordToCopy;
+    private readonly bool _useVietnamese;
 
     public DownloadCompleteWindow() : this(new DownloadItem()) { }
 
     public DownloadCompleteWindow(DownloadItem item, bool useVietnamese = false)
     {
         _item = item;
+        _useVietnamese = useVietnamese;
         InitializeComponent();
 
         Title = useVietnamese ? $"Tải hoàn tất — {item.FileName}" : $"Download Complete — {item.FileName}";
@@ -26,10 +29,23 @@ public partial class DownloadCompleteWindow : Window
             : (item.Sha256 ?? "-");
         SecurityText.Text = $"{item.AvStatusDisplay}  •  SHA-256: {shortHash}";
 
+        _archivePasswordToCopy = !string.IsNullOrWhiteSpace(item.MatchedArchivePassword)
+            ? item.MatchedArchivePassword
+            : item.PasswordHints.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h) && h.Contains('.'));
+
+        if (!string.IsNullOrWhiteSpace(_archivePasswordToCopy))
+        {
+            PasswordLabel.IsVisible = true;
+            PasswordText.IsVisible = true;
+            PasswordText.Text = _archivePasswordToCopy;
+            CopyPwdBtn.IsVisible = true;
+        }
+
         if (useVietnamese)
         {
             OpenFileBtn.Content = "Mở file";
             OpenFolderBtn.Content = "Mở thư mục";
+            CopyPwdBtn.Content = "Copy mật khẩu";
             CloseBtn.Content = "Đóng";
         }
 
@@ -91,6 +107,17 @@ public partial class DownloadCompleteWindow : Window
                 UseShellExecute = true
             });
             Close();
+        }
+        catch { }
+    }
+
+    private async void OnCopyPasswordClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePasswordToCopy) || Clipboard is null) return;
+        try
+        {
+            await Clipboard.SetTextAsync(_archivePasswordToCopy);
+            CopyPwdBtn.Content = _useVietnamese ? "✓ Đã copy!" : "✓ Copied!";
         }
         catch { }
     }

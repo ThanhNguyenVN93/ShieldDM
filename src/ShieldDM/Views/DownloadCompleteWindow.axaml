@@ -32,6 +32,7 @@
                 Background="#2563EB" Foreground="White" FontWeight="SemiBold"
                 Click="OnOpenFileClick"/>
         <Button Name="OpenFolderBtn" Content="Open Folder" MinWidth="105" Click="OnOpenFolderClick"/>
+        <Button Name="CopyPwdBtn" Content="Copy Password" MinWidth="110" IsVisible="False" Click="OnCopyPasswordClick"/>
       </StackPanel>
       <Button Grid.Column="1" Name="CloseBtn" Content="Close" MinWidth="85" IsCancel="True" IsDefault="True" Click="OnCloseClick"/>
     </Grid>
@@ -40,7 +41,7 @@
     <Border CornerRadius="6" Padding="12,10"
             Background="{DynamicResource PanelBgBrush}"
             BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="88,*">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="96,*">
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Address:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
         <TextBlock Grid.Row="0" Grid.Column="1" Name="UrlText" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
 
@@ -50,8 +51,11 @@
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Saved as:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
         <TextBlock Grid.Row="2" Grid.Column="1" Name="SavePathText" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="AV / SHA-256:" Foreground="#94A3B8" FontSize="12"/>
-        <TextBlock Grid.Row="3" Grid.Column="1" Name="SecurityText" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="AV / SHA-256:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="3" Grid.Column="1" Name="SecurityText" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Name="PasswordLabel" Text="Archive Pass:" Foreground="#94A3B8" FontSize="12" IsVisible="False"/>
+        <TextBlock Grid.Row="4" Grid.Column="1" Name="PasswordText" FontSize="12" FontWeight="SemiBold" Foreground="#FBBF24" TextTrimming="CharacterEllipsis" IsVisible="False"/>
       </Grid>
     </Border>
   </DockPanel>

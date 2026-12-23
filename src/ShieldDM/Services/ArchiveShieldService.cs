@@ -91,7 +91,8 @@ public sealed class ArchiveShieldService
             return false;
         }
 
-        Log(item, "Password matched! Extracting to isolated quarantine sandbox for AV scan...");
+        item.MatchedArchivePassword = matchedPassword;
+        Log(item, $"Password matched ('{matchedPassword}')! Extracting to isolated quarantine sandbox for AV scan...");
 
         string tempExtractDir = Path.Combine(_paths.TempDirectory, $"unlock_{item.Id:N}");
         try

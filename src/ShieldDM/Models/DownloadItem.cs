@@ -187,6 +187,7 @@ public partial class DownloadItem : ObservableObject
     public ObservableCollection<string> SecurityLogs { get; } = new();
     public List<string> MirrorUrls { get; } = new();
     public List<string> PasswordHints { get; } = new();
+    public string? MatchedArchivePassword { get; set; }
 
     public double ProgressPercent =>
         TotalBytes > 0 ? Math.Clamp((double)DownloadedBytes / TotalBytes * 100.0, 0, 100) : 0;

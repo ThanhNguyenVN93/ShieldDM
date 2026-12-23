@@ -196,6 +196,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         all.Children.Add(new CategoryNode { Key = "Music", Name = "Music", Icon = "🎵" });
         all.Children.Add(new CategoryNode { Key = "Programs", Name = "Programs", Icon = "⚙" });
         all.Children.Add(new CategoryNode { Key = "Video", Name = "Video", Icon = "🎬" });
+        all.Children.Add(new CategoryNode { Key = "Others", Name = "Others", Icon = "📁" });
 
         Categories.Add(all);
         Categories.Add(new CategoryNode { Key = "Unfinished", Name = "Unfinished", Icon = "⏳" });
@@ -688,7 +689,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (item.AvState == AvSecurityState.PasswordProtected)
             {
                 var candidates = _archiveShield.BuildCandidatePasswords(item);
-                await _archiveShield.TryUnlockAndScanAsync(item, candidates, _avScanner);
+                if (await _archiveShield.TryUnlockAndScanAsync(item, candidates, _avScanner))
+                    RememberArchivePassword(item.MatchedArchivePassword);
             }
             else if (item.AvState == AvSecurityState.Clean)
             {
@@ -757,6 +759,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                     if (Options.ShowStartDownloadDialog || showDialog)
                     {
+                        _logMaintenance.WriteAppLog($"Auto-captured (Extension/IPC) -> AddUrl dialog: {fileName} | URL={url}");
                         RequestOpenAddUrlWithRequest?.Invoke(new PendingDownloadRequest(
                             url, fileName, category, savePath,
                             referrer, userAgent, cookies, formatId, sizeBytes, isSubtitle, subLang, pwdHints));
@@ -788,6 +791,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 if (Options.ShowStartDownloadDialog)
                 {
+                    _logMaintenance.WriteAppLog($"Auto-captured (ExternalArg) -> AddUrl dialog: {fileName} | URL={arg}");
                     RequestOpenAddUrlWithRequest?.Invoke(new PendingDownloadRequest(arg, fileName, category, savePath));
                 }
                 else
@@ -807,8 +811,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" => "Documents",
             ".mp3" or ".flac" or ".wav" or ".aac" or ".m4a" or ".ogg" => "Music",
             ".mp4" or ".mkv" or ".avi" or ".mov" or ".webm" or ".m3u8" or ".mpd" => "Video",
+            ".exe" or ".msi" or ".msu" or ".bat" or ".cmd" or ".ps1" or ".appx" or ".msix" or ".apk" or ".dmg" or ".deb" or ".rpm" => "Programs",
             ".torrent" => "Torrents",
-            _ => "Programs"
+            _ => "Others"
         };
     }
 
@@ -819,6 +824,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "Music" => Options.MusicFolder,
         "Video" => Options.VideoFolder,
         "Programs" => Options.ProgramsFolder,
+        "Others" => Path.Combine(Options.DefaultSaveFolder, "Others"),
         "Torrents" => Path.Combine(Options.DefaultSaveFolder, "Torrents"),
         _ => Options.DefaultSaveFolder
     };
@@ -876,6 +882,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (Options.ShowStartDownloadDialog)
         {
+            _logMaintenance.WriteAppLog($"Auto-captured (Clipboard) -> AddUrl dialog | URL={url}");
             RequestOpenAddUrlWithUrl?.Invoke(url);
         }
         else
@@ -1264,10 +1271,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         else
         {
+            RememberArchivePassword(target.MatchedArchivePassword);
             ShowToast(target.IsBlocked ? $"⚠ Threat blocked inside '{target.FileName}'!" : $"Unlocked & verified Clean: '{target.FileName}'");
         }
         RefreshCategoryCounts();
         UpdateStatusBar();
+    }
+
+    private void RememberArchivePassword(string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password)) return;
+        string trimmed = password.Trim();
+        var existing = (Options.ArchivePasswordHints ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+
+        if (existing.Contains(trimmed, StringComparer.Ordinal))
+            return;
+
+        existing.Add(trimmed);
+        Options.ArchivePasswordHints = string.Join(Environment.NewLine, existing);
+        _configService.Save(Options);
     }
 
     [RelayCommand]

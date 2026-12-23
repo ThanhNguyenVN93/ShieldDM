@@ -50,7 +50,8 @@ public sealed partial class YtDlpEngine : IDisposable
                host.Contains("bilibili.com") ||
                host.Contains("dailymotion.com") ||
                host == "fb.watch" ||
-               (host.Contains("facebook.com") && uri.AbsolutePath.Contains("watch", StringComparison.OrdinalIgnoreCase));
+               (host.Contains("facebook.com") &&
+                Regex.IsMatch(uri.AbsolutePath, @"/(?:watch|reel|reels|videos|share/[vr])(?:/|$)", RegexOptions.IgnoreCase));
     }
 
     public static bool IsPlaylistUrl(string url)

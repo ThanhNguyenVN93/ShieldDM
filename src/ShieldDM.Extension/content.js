@@ -122,12 +122,12 @@
       menu.style.display = "none";
       btn.textContent = "⏳ Sending...";
       const videoSrc = document.querySelector("video")?.currentSrc;
-      const isVideoPage = /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com/i.test(location.href);
+      const isVideoPage = /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
       const sendUrl = isVideoPage
         ? location.href
         : (videoSrc && !videoSrc.startsWith("blob:") ? videoSrc : targetUrl || location.href);
       const baseTitle = (cachedFormats?.title || document.title || "video")
-        .replace(/\s*-\s*YouTube$/i, "")
+        .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
         .trim();
       const ext = opt?.ext || "mp4";
 
@@ -309,7 +309,7 @@
           const blob = new Blob(recChunks, { type: mimeType || "video/webm" });
           const blobUrl = URL.createObjectURL(blob);
           const cleanTitle = (document.title || "recorded_video")
-            .replace(/\s*-\s*YouTube$/i, "")
+            .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
             .replace(/[<>:"/\\|?*]+/g, "_")
             .trim();
 
@@ -360,17 +360,30 @@
     }
   });
 
-  // Also detect <video> elements after SPA navigation (e.g. YouTube)
+  // Also detect <video> elements and SPA video pages (e.g. YouTube, Facebook Reels)
+  const isKnownVideoPage = () =>
+    /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
+
   const checkVideoElement = () => {
-    const vid = document.querySelector("video");
-    if (vid && (vid.currentSrc || vid.src)) {
+    if (floatingBtnInjected) return;
+    if (isKnownVideoPage()) {
       injectFloatingButton(location.href);
+      return;
+    }
+    const videos = document.querySelectorAll("video");
+    for (const vid of videos) {
+      if (vid.currentSrc || vid.src || vid.readyState > 0) {
+        injectFloatingButton(location.href);
+        return;
+      }
     }
   };
   setTimeout(checkVideoElement, 1200);
+  document.addEventListener("loadedmetadata", checkVideoElement, true);
+  document.addEventListener("play", checkVideoElement, true);
   const obs = new MutationObserver(() => checkVideoElement());
   if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
   }
 
   // Collect archive password hints from download pages (skip login/banking/sensitive pages)
