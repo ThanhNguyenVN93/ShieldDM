@@ -122,12 +122,12 @@
       menu.style.display = "none";
       btn.textContent = "⏳ Sending...";
       const videoSrc = document.querySelector("video")?.currentSrc;
-      const isVideoPage = /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com/i.test(location.href);
+      const isVideoPage = /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
       const sendUrl = isVideoPage
         ? location.href
         : (videoSrc && !videoSrc.startsWith("blob:") ? videoSrc : targetUrl || location.href);
       const baseTitle = (cachedFormats?.title || document.title || "video")
-        .replace(/\s*-\s*YouTube$/i, "")
+        .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
         .trim();
       const ext = opt?.ext || "mp4";
 
@@ -309,7 +309,7 @@
           const blob = new Blob(recChunks, { type: mimeType || "video/webm" });
           const blobUrl = URL.createObjectURL(blob);
           const cleanTitle = (document.title || "recorded_video")
-            .replace(/\s*-\s*YouTube$/i, "")
+            .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
             .replace(/[<>:"/\\|?*]+/g, "_")
             .trim();
 
@@ -350,34 +350,53 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     if (event.data?.source === "shielddm-mse") {
+      const safePageUrl = location.href;
       chrome.runtime.sendMessage({
         type: "mse_detected",
-        mimeType: event.data.mimeType,
-        pageUrl: event.data.pageUrl
+        mimeType: typeof event.data.mimeType === "string" ? event.data.mimeType.slice(0, 128) : "",
+        pageUrl: safePageUrl
       });
-      injectFloatingButton(event.data.pageUrl);
+      injectFloatingButton(safePageUrl);
     }
   });
 
-  // Also detect <video> elements after SPA navigation (e.g. YouTube)
+  // Also detect <video> elements and SPA video pages (e.g. YouTube, Facebook Reels)
+  const isKnownVideoPage = () =>
+    /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
+
   const checkVideoElement = () => {
-    const vid = document.querySelector("video");
-    if (vid && (vid.currentSrc || vid.src)) {
+    if (floatingBtnInjected) return;
+    if (isKnownVideoPage()) {
       injectFloatingButton(location.href);
+      return;
+    }
+    const videos = document.querySelectorAll("video");
+    for (const vid of videos) {
+      if (vid.currentSrc || vid.src || vid.readyState > 0) {
+        injectFloatingButton(location.href);
+        return;
+      }
     }
   };
   setTimeout(checkVideoElement, 1200);
+  document.addEventListener("loadedmetadata", checkVideoElement, true);
+  document.addEventListener("play", checkVideoElement, true);
   const obs = new MutationObserver(() => checkVideoElement());
   if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
   }
 
-  // Collect archive password hints from page text (e.g. "Pass: repack.me")
+  // Collect archive password hints from download pages (skip login/banking/sensitive pages)
   setTimeout(() => {
     try {
-      const hints = [];
-      const host = location.hostname.replace(/^www\./i, "");
-      if (host) hints.push(host);
+      const host = location.hostname.replace(/^www\./i, "").toLowerCase();
+      if (!host) return;
+      if (document.querySelector('input[type="password"]')) return;
+      if (/(?:^|\.)(?:bank|paypal|stripe|accounts?\.google|login\.microsoftonline|mail\.google|outlook|icloud|1password|bitwarden|lastpass|dashlane)\b/i.test(host)) {
+        return;
+      }
+
+      const hints = [host];
       const bodyText = document.body?.innerText || "";
       const matches = bodyText.matchAll(/(?:password|pass|mật khẩu|pw)\s*[:\-]\s*([^\s\r\n<>"']{2,40})/gi);
       for (const m of matches) {

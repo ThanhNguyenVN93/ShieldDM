@@ -68,6 +68,36 @@ public static class BackupService
         File.WriteAllText(filePath, JsonSerializer.Serialize(bundle, JsonOpts));
     }
 
+    private static bool IsSafeUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || url.Length > 4096) return false;
+        if (url.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) return true;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
+
+    private static string SanitizeSavePath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath) || rawPath.Contains("..", StringComparison.Ordinal))
+            return string.Empty;
+        try
+        {
+            if (!Path.IsPathRooted(rawPath)) return string.Empty;
+            string full = Path.GetFullPath(rawPath);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+            if (!string.IsNullOrEmpty(winDir) && full.StartsWith(winDir, StringComparison.OrdinalIgnoreCase))
+                return string.Empty;
+            if (!string.IsNullOrEmpty(startupDir) && full.StartsWith(startupDir, StringComparison.OrdinalIgnoreCase))
+                return string.Empty;
+            return full;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
     public static (AppOptions? Options, List<DownloadItem> Downloads) ImportBackup(string filePath)
     {
         string json = File.ReadAllText(filePath);
@@ -77,28 +107,34 @@ public static class BackupService
         var items = new List<DownloadItem>();
         foreach (var r in bundle.Downloads)
         {
-            if (string.IsNullOrWhiteSpace(r.Url)) continue;
+            if (!IsSafeUrl(r.Url)) continue;
             string safeName = FileNameSanitizer.Sanitize(r.FileName, "restored.bin");
+            string safeSavePath = SanitizeSavePath(r.SavePath);
+            var restoredState = r.State == DownloadState.Downloading ? DownloadState.Paused : r.State;
+            bool filePresent = !string.IsNullOrEmpty(safeSavePath) && File.Exists(safeSavePath);
             var item = new DownloadItem
             {
                 FileName = safeName,
-                Url = r.Url,
-                SavePath = r.SavePath,
+                Url = r.Url.Trim(),
+                SavePath = safeSavePath,
                 Category = r.Category,
                 FileTypeCode = r.FileTypeCode,
                 QueueName = r.QueueName,
                 TotalBytes = r.TotalBytes,
                 DownloadedBytes = r.DownloadedBytes,
-                State = r.State == DownloadState.Downloading ? DownloadState.Paused : r.State,
-                AvState = r.AvState,
-                MotWApplied = r.MotWApplied,
+                State = restoredState,
+                AvState = (restoredState == DownloadState.Complete && filePresent) ? r.AvState : AvSecurityState.Pending,
+                MotWApplied = (restoredState == DownloadState.Complete && filePresent) && r.MotWApplied,
                 Sha256 = r.Sha256,
                 ExpectedChecksum = r.ExpectedChecksum,
                 PreferredFormatId = r.PreferredFormatId,
                 IsTorrent = r.IsTorrent,
                 LatestLog = $"[{DateTime.Now:HH:mm:ss}] Restored from backup"
             };
-            foreach (var m in r.MirrorUrls) item.MirrorUrls.Add(m);
+            foreach (var m in r.MirrorUrls)
+            {
+                if (IsSafeUrl(m)) item.MirrorUrls.Add(m.Trim());
+            }
             items.Add(item);
         }
 

@@ -88,6 +88,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public event Action<string?>? RequestOpenPlaylist;
     public event Action<string>? RequestOpenQuarantine;
     public event Action<bool>? RequestToggleDropBasket;
+    public event Action<DownloadItem>? RequestShowScanningToast;
     public event Action<DownloadItem>? RequestShowCompletionToast;
     public event Action<DownloadItem>? RequestOpenProgressDialog;
 
@@ -195,6 +196,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         all.Children.Add(new CategoryNode { Key = "Music", Name = "Music", Icon = "🎵" });
         all.Children.Add(new CategoryNode { Key = "Programs", Name = "Programs", Icon = "⚙" });
         all.Children.Add(new CategoryNode { Key = "Video", Name = "Video", Icon = "🎬" });
+        all.Children.Add(new CategoryNode { Key = "Others", Name = "Others", Icon = "📁" });
 
         Categories.Add(all);
         Categories.Add(new CategoryNode { Key = "Unfinished", Name = "Unfinished", Icon = "⏳" });
@@ -645,6 +647,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(priorityFile))
             {
                 item.SavePath = priorityFile;
+                ShowToast(Options.UseVietnameseUi
+                ? $"Đã tải xong '{item.FileName}' — đang quét virus..."
+                : $"Download complete '{item.FileName}' — scanning for viruses...");
+                RequestShowScanningToast?.Invoke(item);
                 await _avScanner.ScanAsync(item);
             }
 
@@ -675,11 +681,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 _db.AddSecurityLog(item.Id, msg);
             }
 
+            ShowToast(Options.UseVietnameseUi
+                ? $"Đã tải xong '{item.FileName}' — đang quét virus..."
+                : $"Download complete '{item.FileName}' — scanning for viruses...");
+            RequestShowScanningToast?.Invoke(item);
             await _avScanner.ScanAsync(item);
             if (item.AvState == AvSecurityState.PasswordProtected)
             {
                 var candidates = _archiveShield.BuildCandidatePasswords(item);
-                await _archiveShield.TryUnlockAndScanAsync(item, candidates, _avScanner);
+                if (await _archiveShield.TryUnlockAndScanAsync(item, candidates, _avScanner))
+                    RememberArchivePassword(item.MatchedArchivePassword);
             }
             else if (item.AvState == AvSecurityState.Clean)
             {
@@ -748,6 +759,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                     if (Options.ShowStartDownloadDialog || showDialog)
                     {
+                        _logMaintenance.WriteAppLog($"Auto-captured (Extension/IPC) -> AddUrl dialog: {fileName} | URL={url}");
                         RequestOpenAddUrlWithRequest?.Invoke(new PendingDownloadRequest(
                             url, fileName, category, savePath,
                             referrer, userAgent, cookies, formatId, sizeBytes, isSubtitle, subLang, pwdHints));
@@ -779,6 +791,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 if (Options.ShowStartDownloadDialog)
                 {
+                    _logMaintenance.WriteAppLog($"Auto-captured (ExternalArg) -> AddUrl dialog: {fileName} | URL={arg}");
                     RequestOpenAddUrlWithRequest?.Invoke(new PendingDownloadRequest(arg, fileName, category, savePath));
                 }
                 else
@@ -798,8 +811,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" => "Documents",
             ".mp3" or ".flac" or ".wav" or ".aac" or ".m4a" or ".ogg" => "Music",
             ".mp4" or ".mkv" or ".avi" or ".mov" or ".webm" or ".m3u8" or ".mpd" => "Video",
+            ".exe" or ".msi" or ".msu" or ".bat" or ".cmd" or ".ps1" or ".appx" or ".msix" or ".apk" or ".dmg" or ".deb" or ".rpm" => "Programs",
             ".torrent" => "Torrents",
-            _ => "Programs"
+            _ => "Others"
         };
     }
 
@@ -810,6 +824,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "Music" => Options.MusicFolder,
         "Video" => Options.VideoFolder,
         "Programs" => Options.ProgramsFolder,
+        "Others" => Path.Combine(Options.DefaultSaveFolder, "Others"),
         "Torrents" => Path.Combine(Options.DefaultSaveFolder, "Torrents"),
         _ => Options.DefaultSaveFolder
     };
@@ -861,11 +876,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim().TrimStart('.').ToUpperInvariant());
             bool isVideoSite = YtDlpEngine.IsVideoSiteUrl(url);
-            if (!isVideoSite && (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext))) return;
+            bool isKnownDirectDownload = uri.AbsolutePath.EndsWith("/_layouts/15/download.aspx", StringComparison.OrdinalIgnoreCase);
+            if (!isVideoSite && !isKnownDirectDownload && (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext))) return;
         }
 
         if (Options.ShowStartDownloadDialog)
         {
+            _logMaintenance.WriteAppLog($"Auto-captured (Clipboard) -> AddUrl dialog | URL={url}");
             RequestOpenAddUrlWithUrl?.Invoke(url);
         }
         else
@@ -1254,10 +1271,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         else
         {
+            RememberArchivePassword(target.MatchedArchivePassword);
             ShowToast(target.IsBlocked ? $"⚠ Threat blocked inside '{target.FileName}'!" : $"Unlocked & verified Clean: '{target.FileName}'");
         }
         RefreshCategoryCounts();
         UpdateStatusBar();
+    }
+
+    private void RememberArchivePassword(string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password)) return;
+        string trimmed = password.Trim();
+        var existing = (Options.ArchivePasswordHints ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+
+        if (existing.Contains(trimmed, StringComparer.Ordinal))
+            return;
+
+        existing.Add(trimmed);
+        Options.ArchivePasswordHints = string.Join(Environment.NewLine, existing);
+        _configService.Save(Options);
     }
 
     [RelayCommand]
@@ -1315,11 +1351,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RequestToggleDropBasket?.Invoke(_showDropBasket);
     }
 
+    public string LblMenuTasks => Options.UseVietnameseUi ? "_Tác vụ" : "_Tasks";
+    public string LblMenuFile => Options.UseVietnameseUi ? "_Tệp" : "_File";
+    public string LblMenuDownloads => Options.UseVietnameseUi ? "_Tải xuống" : "_Downloads";
+    public string LblMenuView => Options.UseVietnameseUi ? "_Hiển thị" : "_View";
+    public string LblMenuSecurity => Options.UseVietnameseUi ? "_Bảo mật" : "_Security";
+    public string LblMenuHelp => Options.UseVietnameseUi ? "_Trợ giúp" : "_Help";
+
     public string LblAddUrl => Options.UseVietnameseUi ? "Thêm URL" : "Add URL";
     public string LblResume => Options.UseVietnameseUi ? "Tiếp tục" : "Resume";
     public string LblStop => Options.UseVietnameseUi ? "Tạm dừng" : "Stop";
     public string LblStopAll => Options.UseVietnameseUi ? "Dừng hết" : "Stop All";
     public string LblDelete => Options.UseVietnameseUi ? "Xóa" : "Delete";
+    public string LblDeleteCompleted => Options.UseVietnameseUi ? "Xóa xong" : "Del. Comp.";
+    public string LblOptions => Options.UseVietnameseUi ? "Tùy chọn" : "Options";
+    public string LblScheduler => Options.UseVietnameseUi ? "Lập lịch" : "Scheduler";
+    public string LblStartQueue => Options.UseVietnameseUi ? "Chạy hàng đợi" : "Start Queue";
+    public string LblStopQueue => Options.UseVietnameseUi ? "Dừng hàng đợi" : "Stop Queue";
+    public string LblAvScan => Options.UseVietnameseUi ? "Quét AV" : "AV Scan";
+    public string LblSearchWatermark => Options.UseVietnameseUi ? "Lọc tệp hoặc URL..." : "Filter files or URLs...";
     public string LblCategories => Options.UseVietnameseUi ? "Phân loại" : "Categories";
 
     [RelayCommand]
@@ -1332,11 +1382,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void NotifyLanguageChanged()
     {
+        OnPropertyChanged(nameof(LblMenuTasks));
+        OnPropertyChanged(nameof(LblMenuFile));
+        OnPropertyChanged(nameof(LblMenuDownloads));
+        OnPropertyChanged(nameof(LblMenuView));
+        OnPropertyChanged(nameof(LblMenuSecurity));
+        OnPropertyChanged(nameof(LblMenuHelp));
         OnPropertyChanged(nameof(LblAddUrl));
         OnPropertyChanged(nameof(LblResume));
         OnPropertyChanged(nameof(LblStop));
         OnPropertyChanged(nameof(LblStopAll));
         OnPropertyChanged(nameof(LblDelete));
+        OnPropertyChanged(nameof(LblDeleteCompleted));
+        OnPropertyChanged(nameof(LblOptions));
+        OnPropertyChanged(nameof(LblScheduler));
+        OnPropertyChanged(nameof(LblStartQueue));
+        OnPropertyChanged(nameof(LblStopQueue));
+        OnPropertyChanged(nameof(LblAvScan));
+        OnPropertyChanged(nameof(LblSearchWatermark));
         OnPropertyChanged(nameof(LblCategories));
     }
 

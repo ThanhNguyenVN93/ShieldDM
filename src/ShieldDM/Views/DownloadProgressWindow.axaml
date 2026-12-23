@@ -6,7 +6,8 @@
         Title="{Binding FileName, StringFormat='Download Progress — {0}'}"
         Icon="avares://ShieldDM/Assets/shielddm.ico"
         Width="640" Height="560"
-        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBgBrush}">
 
   <DockPanel Margin="12">

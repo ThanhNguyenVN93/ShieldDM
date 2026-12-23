@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ShieldDM.Views.DownloadCompleteWindow"
+        Title="Download Complete — ShieldDM"
+        Icon="avares://ShieldDM/Assets/shielddm.ico"
+        Width="520" Height="290"
+        CanResize="False"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBgBrush}">
+
+  <DockPanel Margin="16">
+    <!-- Top Banner -->
+    <Border DockPanel.Dock="Top" Name="BannerBorder"
+            CornerRadius="8" Padding="12,10" Margin="0,0,0,12"
+            Background="#162920" BorderBrush="#10B981" BorderThickness="1">
+      <Grid ColumnDefinitions="Auto,*">
+        <Image Source="avares://ShieldDM/Assets/shielddm.png" Width="28" Height="28" Margin="0,0,10,0"/>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Name="TitleText" Text="Download Complete • ✓ Clean"
+                     FontSize="15" FontWeight="Bold" Foreground="#6EE7B7"/>
+          <TextBlock Name="SubtitleText" Text="File verified by AV Shield (MotW + AMSI + Defender)."
+                     FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Bottom IDM-style Buttons -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Name="OpenFileBtn" Content="Open" MinWidth="90"
+                Background="#2563EB" Foreground="White" FontWeight="SemiBold"
+                Click="OnOpenFileClick"/>
+        <Button Name="OpenFolderBtn" Content="Open Folder" MinWidth="105" Click="OnOpenFolderClick"/>
+        <Button Name="CopyPwdBtn" Content="Copy Password" MinWidth="110" IsVisible="False" Click="OnCopyPasswordClick"/>
+      </StackPanel>
+      <Button Grid.Column="1" Name="CloseBtn" Content="Close" MinWidth="85" IsCancel="True" IsDefault="True" Click="OnCloseClick"/>
+    </Grid>
+
+    <!-- File Details -->
+    <Border CornerRadius="6" Padding="12,10"
+            Background="{DynamicResource PanelBgBrush}"
+            BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="96,*">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Address:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="0" Grid.Column="1" Name="UrlText" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="File / Size:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="1" Grid.Column="1" Name="FileInfoText" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Saved as:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="2" Grid.Column="1" Name="SavePathText" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="AV / SHA-256:" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="3" Grid.Column="1" Name="SecurityText" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Name="PasswordLabel" Text="Archive Pass:" Foreground="#94A3B8" FontSize="12" IsVisible="False"/>
+        <TextBlock Grid.Row="4" Grid.Column="1" Name="PasswordText" FontSize="12" FontWeight="SemiBold" Foreground="#FBBF24" TextTrimming="CharacterEllipsis" IsVisible="False"/>
+      </Grid>
+    </Border>
+  </DockPanel>
+</Window>

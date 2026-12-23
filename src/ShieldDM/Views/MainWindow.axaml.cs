@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _clipboardTimer;
     private string? _lastClipboardText;
     private bool _clipboardDialogOpen;
+    private readonly Dictionary<Guid, DesktopToastWindow> _scanningToasts = new();
     private DropBasketWindow? _dropBasket;
 
     public MainWindow()
@@ -187,15 +188,32 @@ public partial class MainWindow : Window
                     _dropBasket?.Hide();
                 }
             };
+            vm.RequestShowScanningToast += item =>
+            {
+                if (_scanningToasts.Remove(item.Id, out var oldToast))
+                {
+                    try { oldToast.Close(); } catch { }
+                }
+                var scanToast = new DesktopToastWindow(item, isScanning: true, useVietnamese: vm.Options.UseVietnameseUi);
+                _scanningToasts[item.Id] = scanToast;
+                scanToast.Closed += (_, _) => _scanningToasts.Remove(item.Id);
+                scanToast.Show();
+            };
             vm.RequestShowCompletionToast += item =>
             {
-                var toast = new DesktopToastWindow(item);
+                if (_scanningToasts.Remove(item.Id, out var scanToast))
+                {
+                    try { scanToast.Close(); } catch { }
+                }
+                var completeDlg = new DownloadCompleteWindow(item, useVietnamese: vm.Options.UseVietnameseUi);
+                completeDlg.Show();
+                var toast = new DesktopToastWindow(item, isScanning: false, useVietnamese: vm.Options.UseVietnameseUi);
                 toast.Show();
             };
             vm.RequestOpenProgressDialog += item =>
             {
                 var dlg = new DownloadProgressWindow(item, vm);
-                dlg.Show(this);
+                dlg.Show();
             };
             vm.RequestConfirmDelete = async count =>
             {
@@ -221,7 +239,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm && vm.SelectedDownload is not null)
         {
             var dlg = new DownloadProgressWindow(vm.SelectedDownload, vm);
-            dlg.Show(this);
+            dlg.Show();
         }
     }
 

@@ -91,7 +91,8 @@ public sealed class ArchiveShieldService
             return false;
         }
 
-        Log(item, "Password matched! Extracting to isolated quarantine sandbox for AV scan...");
+        item.MatchedArchivePassword = matchedPassword;
+        Log(item, $"Password matched ('{matchedPassword}')! Extracting to isolated quarantine sandbox for AV scan...");
 
         string tempExtractDir = Path.Combine(_paths.TempDirectory, $"unlock_{item.Id:N}");
         try
@@ -102,11 +103,15 @@ public sealed class ArchiveShieldService
             if (!tempFull.EndsWith(Path.DirectorySeparatorChar)) tempFull += Path.DirectorySeparatorChar;
 
             long archiveSize = new FileInfo(item.SavePath).Length;
+            long maxAllowedBytes = Math.Min(
+                MaxExtractBytesHardCap,
+                archiveSize > 0 ? Math.Max(200L * 1024 * 1024, archiveSize * 50) : MaxExtractBytesHardCap);
             long totalExtracted = 0;
             var extractedFiles = new List<string>();
 
             await Task.Run(() =>
             {
+                byte[] copyBuf = new byte[81920];
                 using var archive = ArchiveFactory.OpenArchive(item.SavePath, new ReaderOptions { Password = matchedPassword });
                 foreach (var entry in archive.Entries)
                 {
@@ -117,16 +122,24 @@ public sealed class ArchiveShieldService
                     if (!candidate.StartsWith(tempFull, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Zip Slip blocked: {entry.Key}");
 
-                    totalExtracted += Math.Max(0, entry.Size);
-                    if (totalExtracted > MaxExtractBytesHardCap ||
-                        (archiveSize > 0 && totalExtracted > Math.Max(200L * 1024 * 1024, archiveSize * 50)))
-                    {
+                    if (entry.Size > maxAllowedBytes || totalExtracted + Math.Max(0, entry.Size) > maxAllowedBytes)
                         throw new InvalidOperationException("Zip Bomb protection triggered during sandbox extraction.");
-                    }
 
                     string? dir = Path.GetDirectoryName(candidate);
                     if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-                    entry.WriteToFile(candidate, new ExtractionOptions { Overwrite = true });
+                    using (var inStream = entry.OpenEntryStream())
+                    using (var outStream = File.Create(candidate))
+                    {
+                        int read;
+                        while ((read = inStream.Read(copyBuf, 0, copyBuf.Length)) > 0)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            totalExtracted += read;
+                            if (totalExtracted > maxAllowedBytes)
+                                throw new InvalidOperationException("Zip Bomb protection triggered during sandbox extraction (actual stream exceeded safe limit).");
+                            outStream.Write(copyBuf, 0, read);
+                        }
+                    }
                     extractedFiles.Add(candidate);
                 }
             }, ct);

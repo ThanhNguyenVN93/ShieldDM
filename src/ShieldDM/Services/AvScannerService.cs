@@ -417,22 +417,29 @@ public sealed class AvScannerService : IDisposable
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = mpCmdRun,
-                    Arguments = $"-Scan -ScanType 3 -File \"{filePath}\" -DisableRemediation",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true
                 }
             };
+            proc.StartInfo.ArgumentList.Add("-Scan");
+            proc.StartInfo.ArgumentList.Add("-ScanType");
+            proc.StartInfo.ArgumentList.Add("3");
+            proc.StartInfo.ArgumentList.Add("-File");
+            proc.StartInfo.ArgumentList.Add(filePath);
+            proc.StartInfo.ArgumentList.Add("-DisableRemediation");
 
             proc.Start();
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
 
-            string stdout = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            string stderr = await proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             await proc.WaitForExitAsync(timeoutCts.Token);
+            string stdout = await stdoutTask;
+            string stderr = await stderrTask;
 
             int code = proc.ExitCode;
             if (code == 0)

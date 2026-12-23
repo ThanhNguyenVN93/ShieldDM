@@ -27,8 +27,16 @@ public enum AvSecurityState
 public partial class DownloadSegment : ObservableObject
 {
     public int Index { get; init; }
-    public long StartByte { get; set; }
-    public long EndByte { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalBytes))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    private long _startByte;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalBytes))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    private long _endByte;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercent))]
@@ -179,6 +187,7 @@ public partial class DownloadItem : ObservableObject
     public ObservableCollection<string> SecurityLogs { get; } = new();
     public List<string> MirrorUrls { get; } = new();
     public List<string> PasswordHints { get; } = new();
+    public string? MatchedArchivePassword { get; set; }
 
     public double ProgressPercent =>
         TotalBytes > 0 ? Math.Clamp((double)DownloadedBytes / TotalBytes * 100.0, 0, 100) : 0;

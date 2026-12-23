@@ -66,12 +66,18 @@ public sealed class BrowserIntegrationService
 
     private static void WriteChromiumManifest(string manifestPath, string hostExePath, string? extensionId)
     {
-        List<string> origins = new();
+        var originsSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(extensionId))
         {
-            origins.Add($"chrome-extension://{extensionId.Trim()}/");
+            originsSet.Add($"chrome-extension://{extensionId.Trim()}/");
         }
-        else if (File.Exists(manifestPath))
+
+        foreach (var discoveredId in DiscoverInstalledExtensionIds())
+        {
+            originsSet.Add($"chrome-extension://{discoveredId}/");
+        }
+
+        if (File.Exists(manifestPath))
         {
             try
             {
@@ -82,7 +88,7 @@ public sealed class BrowserIntegrationService
                     {
                         var val = el.GetString();
                         if (!string.IsNullOrWhiteSpace(val) && !val.Contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
-                            origins.Add(val);
+                            originsSet.Add(val);
                     }
                 }
             }
@@ -92,8 +98,10 @@ public sealed class BrowserIntegrationService
             }
         }
 
-        if (origins.Count == 0)
-            origins.Add("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/");
+        if (originsSet.Count == 0)
+            originsSet.Add("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/");
+
+        var origins = originsSet.ToList();
 
         var manifest = new
         {
@@ -104,6 +112,72 @@ public sealed class BrowserIntegrationService
             allowed_origins = origins
         };
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static IEnumerable<string> DiscoverInstalledExtensionIds()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData)) return ids;
+
+        string[] userDataRoots =
+        {
+            Path.Combine(localAppData, "Google", "Chrome", "User Data"),
+            Path.Combine(localAppData, "Microsoft", "Edge", "User Data")
+        };
+
+        foreach (var root in userDataRoots)
+        {
+            if (!Directory.Exists(root)) continue;
+            IEnumerable<string> prefFiles;
+            try
+            {
+                prefFiles = Directory.EnumerateFiles(root, "*Preferences", SearchOption.AllDirectories)
+                    .Where(f => Path.GetFileName(f) is "Preferences" or "Secure Preferences");
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var prefFile in prefFiles)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(prefFile));
+                    if (!doc.RootElement.TryGetProperty("extensions", out var exts) ||
+                        !exts.TryGetProperty("settings", out var settings) ||
+                        settings.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    foreach (var prop in settings.EnumerateObject())
+                    {
+                        if (prop.Name.Length != 32) continue;
+                        bool isShieldDm = false;
+                        if (prop.Value.TryGetProperty("path", out var pathEl) &&
+                            pathEl.ValueKind == JsonValueKind.String &&
+                            (pathEl.GetString()?.Contains("ShieldDM", StringComparison.OrdinalIgnoreCase) ?? false))
+                        {
+                            isShieldDm = true;
+                        }
+                        else if (prop.Value.TryGetProperty("manifest", out var mf) &&
+                                 mf.TryGetProperty("name", out var nameEl) &&
+                                 nameEl.ValueKind == JsonValueKind.String &&
+                                 (nameEl.GetString()?.Contains("ShieldDM", StringComparison.OrdinalIgnoreCase) ?? false))
+                        {
+                            isShieldDm = true;
+                        }
+
+                        if (isShieldDm) ids.Add(prop.Name);
+                    }
+                }
+                catch
+                {
+                    // Ignore locked or malformed browser profile files
+                }
+            }
+        }
+        return ids;
     }
 
     private static void WriteFirefoxManifest(string manifestPath, string hostExePath)

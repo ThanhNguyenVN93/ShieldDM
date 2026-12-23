@@ -222,7 +222,7 @@ public sealed class DatabaseService
         return result;
     }
 
-    public void UpsertDownload(DownloadItem item)
+    public void UpsertDownload(DownloadItem item, IReadOnlyList<DownloadSegment>? segmentsSnapshot = null)
     {
         lock (_dbLock)
         {
@@ -286,7 +286,8 @@ public sealed class DatabaseService
                 delSeg.ExecuteNonQuery();
             }
 
-            foreach (var seg in item.Segments)
+            var segmentsToSave = segmentsSnapshot ?? item.Segments.ToList();
+            foreach (var seg in segmentsToSave)
             {
                 using var insSeg = conn.CreateCommand();
                 insSeg.Transaction = tx;

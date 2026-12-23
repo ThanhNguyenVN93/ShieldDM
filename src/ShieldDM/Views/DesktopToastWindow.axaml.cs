@@ -14,22 +14,40 @@ public partial class DesktopToastWindow : Window
 
     public DesktopToastWindow() : this(new DownloadItem()) { }
 
-    public DesktopToastWindow(DownloadItem item)
+    public DesktopToastWindow(DownloadItem item, bool isScanning = false, bool useVietnamese = false)
     {
         _item = item;
         InitializeComponent();
 
         FileNameText.Text = item.FileName;
-        if (item.IsBlocked)
+        if (useVietnamese)
+        {
+            OpenFileBtn.Content = "Mở file";
+        }
+
+        if (isScanning)
+        {
+            ToastCard.BorderBrush = new SolidColorBrush(Color.Parse("#38BDF8"));
+            HeaderText.Foreground = new SolidColorBrush(Color.Parse("#7DD3FC"));
+            HeaderText.Text = useVietnamese
+                ? "Đã tải xong • 🛡 Đang quét virus..."
+                : "Download Complete • 🛡 Scanning for viruses...";
+            OpenFileBtn.IsVisible = false;
+        }
+        else if (item.IsBlocked)
         {
             ToastCard.BorderBrush = new SolidColorBrush(Color.Parse("#EF4444"));
             HeaderText.Foreground = new SolidColorBrush(Color.Parse("#FCA5A5"));
-            HeaderText.Text = $"⚠ Threat Blocked ({item.ThreatName})";
+            HeaderText.Text = useVietnamese
+                ? $"⚠ Đã chặn mối đe dọa ({item.ThreatName})"
+                : $"⚠ Threat Blocked ({item.ThreatName})";
             OpenFileBtn.IsVisible = false;
         }
         else
         {
-            HeaderText.Text = $"Download Complete • {item.AvStatusDisplay}";
+            HeaderText.Text = useVietnamese
+                ? $"Tải hoàn tất • {item.AvStatusDisplay}"
+                : $"Download Complete • {item.AvStatusDisplay}";
             OpenFileBtn.IsEnabled = item.CanOpenFile;
         }
 
