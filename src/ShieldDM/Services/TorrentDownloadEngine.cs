@@ -260,6 +260,10 @@ public sealed class TorrentDownloadEngine : IDisposable
             item.SecurityLogs.Add(entry);
         });
         _db.AddSecurityLog(item.Id, entry);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "Torrent", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 
     private static void UpdateUi(DownloadItem item, Action action)

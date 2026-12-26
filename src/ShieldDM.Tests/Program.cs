@@ -73,7 +73,7 @@ try
     }
 
     Console.WriteLine("=== 3. AutoUnpackService (Clean Zip + Zip Slip Protection) Tests ===");
-    var unpack = new AutoUnpackService(options, db);
+    var unpack = new AutoUnpackService(options, db, paths);
 
     // 3a. Clean zip
     string cleanZip = Path.Combine(tempRoot, "clean_pkg.zip");
@@ -308,7 +308,7 @@ try
         });
 
         var e2eOpts = new AppOptions { MaxConnectionsPerFile = 4 };
-        using var engine = new HttpDownloadEngine(db, e2eOpts);
+        using var engine = new HttpDownloadEngine(db, e2eOpts, paths);
         string e2eSave = Path.Combine(tempRoot, "initial.bin");
         var e2eItem = new DownloadItem
         {
@@ -402,7 +402,7 @@ try
         });
 
         var ffOpts = new AppOptions { MaxConnectionsPerFile = 1 };
-        using var ffEngine = new HttpDownloadEngine(db, ffOpts);
+        using var ffEngine = new HttpDownloadEngine(db, ffOpts, paths);
 
         var notFoundItem = new DownloadItem
         {
