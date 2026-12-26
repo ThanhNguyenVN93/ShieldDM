@@ -1,0 +1,76 @@
+name: sync-release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Inno Setup and the AV/MotW-related code are Windows-only.
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Verify tag matches ShieldDM.csproj Version
+        run: |
+          $tagVersion = "${{ github.ref_name }}".TrimStart('v')
+          [xml]$csproj = Get-Content -Raw src/ShieldDM/ShieldDM.csproj
+          $projVersion = $csproj.Project.PropertyGroup.Version | Select-Object -First 1
+          Write-Host "Tag version: $tagVersion | ShieldDM.csproj Version: $projVersion"
+          if ($tagVersion -ne $projVersion) {
+            Write-Error "Tag v$tagVersion does not match ShieldDM.csproj Version ($projVersion). Bump the version and merge it before tagging."
+            exit 1
+          }
+
+      - name: Install Inno Setup 6
+        run: choco install innosetup --version=6.3.1 -y --no-progress
+
+      - name: Build release artifacts (Portable ZIP + Setup.exe + CHECKSUMS)
+        run: .\publish-release.ps1
+
+      - name: Add installer hash to CHECKSUMS.sha256.txt
+        run: |
+          $setupExe = Get-ChildItem "dist\Installer\ShieldDM-Setup-*.exe" | Select-Object -First 1
+          if ($setupExe) {
+            $hash = (Get-FileHash $setupExe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            Add-Content -Path "dist\ShieldDM\CHECKSUMS.sha256.txt" -Value "$hash  $($setupExe.Name)" -Encoding UTF8
+          } else {
+            Write-Warning "No Setup.exe found (Inno Setup likely unavailable) — CHECKSUMS.sha256.txt will not list it."
+          }
+          Copy-Item "dist\ShieldDM\CHECKSUMS.sha256.txt" "dist\CHECKSUMS.sha256.txt"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $assetPaths = @(
+            "dist\ShieldDM-Portable-*.zip",
+            "dist\Installer\ShieldDM-Setup-*.exe",
+            "dist\CHECKSUMS.sha256.txt"
+          ) | ForEach-Object { Get-ChildItem $_ -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName }
+
+          if (-not $assetPaths) {
+            Write-Error "No release assets were found under dist\ — the build step must have failed."
+            exit 1
+          }
+          Write-Host "Assets to upload:`n$($assetPaths -join "`n")"
+
+          $exists = (gh release view $tag --json tagName 2>$null)
+          if ($exists) {
+            Write-Host "Release $tag already exists — uploading/overwriting assets."
+            gh release upload $tag @assetPaths --clobber
+          } else {
+            gh release create $tag @assetPaths --title $tag --generate-notes
+          }
