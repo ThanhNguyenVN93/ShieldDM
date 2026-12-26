@@ -623,6 +623,10 @@ public sealed partial class YtDlpEngine : IDisposable
             item.SecurityLogs.Add(entry);
         });
         _db.AddSecurityLog(item.Id, entry);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "YtDlp", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 
     private static void UpdateUi(DownloadItem item, Action action)

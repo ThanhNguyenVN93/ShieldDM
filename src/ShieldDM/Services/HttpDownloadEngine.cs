@@ -16,6 +16,7 @@ public sealed class HttpDownloadEngine : IDisposable
 {
     private readonly DatabaseService _db;
     private readonly AppOptions _options;
+    private readonly AppPathsService _paths;
     private readonly BandwidthLimiter _limiter;
     private readonly UrlReputationService _urlReputation;
     private readonly DohResolverService _dohResolver = new();
@@ -24,10 +25,11 @@ public sealed class HttpDownloadEngine : IDisposable
 
     public event Action<DownloadItem>? DownloadCompleted;
 
-    public HttpDownloadEngine(DatabaseService db, AppOptions options)
+    public HttpDownloadEngine(DatabaseService db, AppOptions options, AppPathsService? paths = null)
     {
         _db = db;
         _options = options;
+        _paths = paths ?? new AppPathsService();
         _limiter = new BandwidthLimiter(options);
         _urlReputation = new UrlReputationService(options);
 
@@ -1058,6 +1060,10 @@ public sealed class HttpDownloadEngine : IDisposable
             item.SecurityLogs.Add(stamped);
         });
         _db.AddSecurityLog(item.Id, stamped);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "Downloads", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 
     private static string FormatEta(double seconds)

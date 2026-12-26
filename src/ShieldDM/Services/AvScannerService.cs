@@ -574,6 +574,10 @@ public sealed class AvScannerService : IDisposable
             item.SecurityLogs.Add(entry);
         });
         _db.AddSecurityLog(item.Id, entry);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "AvScan", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 
     private static void UpdateUi(DownloadItem item, Action action)
