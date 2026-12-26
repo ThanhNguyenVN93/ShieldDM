@@ -330,6 +330,114 @@ try
         Console.WriteLine("PASS: HttpDownloadEngine E2E (Multi-segment + RFC5987 + Checksum + Dedup)");
     }
 
+    Console.WriteLine("=== 16b. HttpDownloadEngine Fail-Fast Tests (Permanent HTTP Error + Disguised Error Page) ===");
+    {
+        int port = 16910;
+        using var listener = new System.Net.HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+
+        using var serverCts = new CancellationTokenSource();
+        var serverTask = Task.Run(async () =>
+        {
+            while (!serverCts.IsCancellationRequested)
+            {
+                try
+                {
+                    var ctx = await listener.GetContextAsync();
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            if (ctx.Request.Url!.AbsolutePath == "/notfound")
+                            {
+                                if (ctx.Request.HttpMethod == "HEAD")
+                                {
+                                    // Probe succeeds (file "exists" at probe time) so the engine
+                                    // enters the segmented-download retry loop, then the actual
+                                    // GET for bytes returns 404 — the case the fail-fast fix targets.
+                                    ctx.Response.Headers.Add("Accept-Ranges", "bytes");
+                                    ctx.Response.ContentLength64 = 1024;
+                                    ctx.Response.StatusCode = 200;
+                                }
+                                else
+                                {
+                                    ctx.Response.StatusCode = 404;
+                                }
+                                ctx.Response.Close();
+                            }
+                            else if (ctx.Request.Url.AbsolutePath == "/disguised")
+                            {
+                                if (ctx.Request.HttpMethod == "HEAD")
+                                {
+                                    ctx.Response.Headers.Add("Accept-Ranges", "bytes");
+                                    ctx.Response.ContentType = "text/html";
+                                    ctx.Response.ContentLength64 = 39;
+                                    ctx.Response.StatusCode = 200;
+                                    ctx.Response.Close();
+                                }
+                                else
+                                {
+                                    byte[] html = System.Text.Encoding.UTF8.GetBytes("<html><body>File removed</body></html>");
+                                    ctx.Response.ContentType = "text/html";
+                                    ctx.Response.Headers.Add("Accept-Ranges", "bytes");
+                                    ctx.Response.StatusCode = 206;
+                                    ctx.Response.Headers.Add("Content-Range", $"bytes 0-{html.Length - 1}/{html.Length}");
+                                    ctx.Response.ContentLength64 = html.Length;
+                                    ctx.Response.OutputStream.Write(html);
+                                    ctx.Response.Close();
+                                }
+                            }
+                            else
+                            {
+                                ctx.Response.StatusCode = 404;
+                                ctx.Response.Close();
+                            }
+                        }
+                        catch { }
+                    });
+                }
+                catch { break; }
+            }
+        });
+
+        var ffOpts = new AppOptions { MaxConnectionsPerFile = 1 };
+        using var ffEngine = new HttpDownloadEngine(db, ffOpts);
+
+        var notFoundItem = new DownloadItem
+        {
+            Url = $"http://127.0.0.1:{port}/notfound",
+            FileName = "missing.bin",
+            SavePath = Path.Combine(tempRoot, "missing.bin")
+        };
+        var sw404 = System.Diagnostics.Stopwatch.StartNew();
+        await ffEngine.StartOrResumeAsync(notFoundItem);
+        sw404.Stop();
+        Assert(notFoundItem.State == DownloadState.Error, $"Expected Error state for 404, got {notFoundItem.State}");
+        Assert(sw404.ElapsedMilliseconds < 5000, $"404 should fail fast without 10x backoff retries, took {sw404.ElapsedMilliseconds}ms");
+        db.DeleteDownload(notFoundItem.Id);
+        Console.WriteLine($"PASS: Permanent HTTP 404 fails fast ({sw404.ElapsedMilliseconds}ms, no wasted retries)");
+
+        var disguisedItem = new DownloadItem
+        {
+            Url = $"http://127.0.0.1:{port}/disguised",
+            FileName = "payload.zip",
+            SavePath = Path.Combine(tempRoot, "payload.zip")
+        };
+        var swDisguised = System.Diagnostics.Stopwatch.StartNew();
+        await ffEngine.StartOrResumeAsync(disguisedItem);
+        swDisguised.Stop();
+        Assert(disguisedItem.State == DownloadState.Error, $"Expected Error state for disguised HTML page, got {disguisedItem.State}");
+        Assert(!File.Exists(disguisedItem.SavePath), "Disguised HTML page should not have been saved as the final .zip file");
+        Assert(disguisedItem.LatestLog.Contains("placeholder page") || disguisedItem.SecurityLogs.Any(l => l.Contains("placeholder page")),
+            $"Expected disguised-page log, got: {disguisedItem.LatestLog}");
+        db.DeleteDownload(disguisedItem.Id);
+        Console.WriteLine($"PASS: Disguised HTML error page rejected ({swDisguised.ElapsedMilliseconds}ms)");
+
+        serverCts.Cancel();
+        listener.Stop();
+    }
+
     Console.WriteLine("=== 17. ShieldDM.NativeHost IPC Framing Integration Test ===");
     {
         string nativeHostDll = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "ShieldDM.NativeHost", "bin", "Debug", "net8.0", "ShieldDM.NativeHost.dll"));
