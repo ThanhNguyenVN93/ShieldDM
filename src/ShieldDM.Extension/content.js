@@ -13,6 +13,128 @@
     true
   );
 
+  function isSpecificVideoPageUrl(url) {
+    return /youtube\.com\/(?:watch|shorts\/)|youtu\.be\/|(?:^|\.)tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|t\/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(url || "");
+  }
+
+  function findActiveVideoElement() {
+    const videos = Array.from(document.querySelectorAll("video"));
+    if (videos.length === 0) return null;
+    let best = null;
+    let bestScore = -1;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 1;
+
+    for (const v of videos) {
+      const rect = v.getBoundingClientRect();
+      const ix = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
+      const iy = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
+      const visibleArea = ix * iy;
+      const isPlaying = !v.paused && !v.ended && v.readyState > 0;
+      const score = (isPlaying ? 1e9 : 0) + visibleArea;
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    return best || videos[0];
+  }
+
+  function findTikTokPermalink(videoEl) {
+    if (!videoEl) return null;
+    const containerSelectors = [
+      "article",
+      '[data-e2e="recommend-list-item-container"]',
+      '[data-e2e="user-post-item"]',
+      '[class*="DivItemContainer"]',
+      '[class*="DivVideoWrapper"]'
+    ];
+    let scope = videoEl.closest(containerSelectors.join(","));
+    if (!scope) {
+      let cur = videoEl.parentElement;
+      for (let i = 0; i < 12 && cur && cur !== document.body; i++) {
+        if (
+          cur.querySelector('a[href*="/video/"], a[href*="/photo/"], a[href^="/@"], [id^="xgwrapper-"]') ||
+          cur.getAttribute("data-e2e") === "feed-video"
+        ) {
+          scope = cur;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    }
+    const searchRoot = scope || videoEl.parentElement || document;
+
+    const links = searchRoot.querySelectorAll('a[href*="/video/"], a[href*="/photo/"]');
+    for (const a of links) {
+      const href = a.getAttribute("href");
+      if (href && /\/@[^/]+\/(?:video|photo)\/\d+/i.test(href)) {
+        try {
+          return new URL(href, location.origin).href;
+        } catch {}
+      }
+    }
+
+    // TikTok web player (xgplayer) encodes the 19-digit video ID in xgwrapper-*-<id> or element IDs
+    let videoId = null;
+    const idCandidates = [
+      videoEl.id,
+      videoEl.closest('[id^="xgwrapper-"]')?.id,
+      searchRoot.querySelector('[id^="xgwrapper-"]')?.id,
+      videoEl.getAttribute("data-video-id"),
+      videoEl.getAttribute("data-item-id"),
+      searchRoot.getAttribute?.("data-video-id"),
+      searchRoot.getAttribute?.("data-item-id"),
+      searchRoot.querySelector("[data-video-id]")?.getAttribute("data-video-id"),
+      searchRoot.querySelector("[data-item-id]")?.getAttribute("data-item-id")
+    ];
+    for (const cand of idCandidates) {
+      if (!cand) continue;
+      const m = String(cand).match(/(\d{17,21})(?!.*\d)/);
+      if (m) {
+        videoId = m[1];
+        break;
+      }
+    }
+
+    if (videoId) {
+      let handle = "@_";
+      const authorLink = searchRoot.querySelector('a[href^="/@"]');
+      const href = authorLink?.getAttribute("href") || "";
+      const hm = href.match(/^\/(@[^/?#]+)/);
+      if (hm) {
+        handle = hm[1];
+      } else {
+        const uid = searchRoot.querySelector('[data-e2e="video-author-uniqueid"]')?.textContent?.trim();
+        if (uid) handle = uid.startsWith("@") ? uid : `@${uid}`;
+      }
+      return `${location.origin}/${handle}/video/${videoId}`;
+    }
+
+    return null;
+  }
+
+  function resolveActiveVideoUrl(fallbackTargetUrl) {
+    if (isSpecificVideoPageUrl(location.href)) {
+      return location.href;
+    }
+
+    const activeVid = findActiveVideoElement();
+    if (/(?:^|\.)tiktok\.com$/i.test(location.hostname)) {
+      const permalink = findTikTokPermalink(activeVid);
+      if (permalink) return permalink;
+    }
+
+    const videoSrc = activeVid?.currentSrc || activeVid?.src;
+    if (videoSrc && !videoSrc.startsWith("blob:")) {
+      return videoSrc;
+    }
+    if (fallbackTargetUrl && fallbackTargetUrl !== location.href) {
+      return fallbackTargetUrl;
+    }
+    return location.href;
+  }
+
   let floatingBtnInjected = false;
 
   function injectFloatingButton(targetUrl) {
@@ -121,11 +243,7 @@
     function triggerDownload(opt) {
       menu.style.display = "none";
       btn.textContent = "⏳ Sending...";
-      const videoSrc = document.querySelector("video")?.currentSrc;
-      const isVideoPage = /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
-      const sendUrl = isVideoPage
-        ? location.href
-        : (videoSrc && !videoSrc.startsWith("blob:") ? videoSrc : targetUrl || location.href);
+      const sendUrl = resolveActiveVideoUrl(targetUrl);
       const baseTitle = (cachedFormats?.title || document.title || "video")
         .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
         .trim();
@@ -215,7 +333,12 @@
       }
 
       menu.style.display = "block";
-      if (cachedUrl === location.href && cachedFormats) {
+      const targetVideoUrl = resolveActiveVideoUrl(targetUrl);
+      if (/(?:^|\.)tiktok\.com$/i.test(location.hostname) && !isSpecificVideoPageUrl(targetVideoUrl) && targetVideoUrl === location.href) {
+        renderMenu("Open video page (/@user/video/...) or use ⏺ Record", []);
+        return;
+      }
+      if (cachedUrl === targetVideoUrl && cachedFormats) {
         renderMenu(cachedFormats.title, cachedFormats.items);
         return;
       }
@@ -223,7 +346,7 @@
       menu.innerHTML = '<div style="padding:10px 12px; color:#93c5fd;">⏳ Fetching qualities &amp; sizes...</div>';
       try {
         chrome.runtime.sendMessage(
-          { type: "get_video_formats", url: location.href },
+          { type: "get_video_formats", url: targetVideoUrl },
           (res) => {
             if (chrome.runtime.lastError) {
               menu.style.display = "none";
@@ -232,7 +355,7 @@
               return;
             }
             if (res && res.ok) {
-              cachedUrl = location.href;
+              cachedUrl = targetVideoUrl;
               cachedFormats = res;
               renderMenu(res.title, res.items);
             } else {
@@ -361,8 +484,7 @@
   });
 
   // Also detect <video> elements and SPA video pages (e.g. YouTube, Facebook Reels)
-  const isKnownVideoPage = () =>
-    /youtube\.com\/watch|youtu\.be\/|tiktok\.com|vimeo\.com|twitch\.tv|bilibili\.com|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(location.href);
+  const isKnownVideoPage = () => isSpecificVideoPageUrl(location.href);
 
   const checkVideoElement = () => {
     if (floatingBtnInjected) return;

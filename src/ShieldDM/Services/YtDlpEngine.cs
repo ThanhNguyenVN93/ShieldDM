@@ -44,7 +44,10 @@ public sealed partial class YtDlpEngine : IDisposable
         string host = uri.Host.ToLowerInvariant();
         return host.Contains("youtube.com") ||
                host == "youtu.be" ||
-               host.Contains("tiktok.com") ||
+               host == "vm.tiktok.com" ||
+               host == "vt.tiktok.com" ||
+               (host.Contains("tiktok.com") &&
+                Regex.IsMatch(uri.AbsolutePath, @"^/(?:@[^/]+/(?:video|photo)/\d+|t/[A-Za-z0-9]+)(?:/|$)", RegexOptions.IgnoreCase)) ||
                host.Contains("vimeo.com") ||
                host.Contains("twitch.tv") ||
                host.Contains("bilibili.com") ||
@@ -80,6 +83,7 @@ public sealed partial class YtDlpEngine : IDisposable
             StartInfo = new ProcessStartInfo
             {
                 FileName = ytDlpPath,
+                WorkingDirectory = paths?.TempDirectory ?? Path.GetTempPath(),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -207,6 +211,7 @@ public sealed partial class YtDlpEngine : IDisposable
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = ytDlpPath,
+                    WorkingDirectory = (paths ?? new AppPathsService()).TempDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -407,6 +412,7 @@ public sealed partial class YtDlpEngine : IDisposable
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = ytDlpPath,
+                    WorkingDirectory = saveDir,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,

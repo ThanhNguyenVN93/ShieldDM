@@ -24,7 +24,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const items = [...(resp.media || [])];
-    const isVideoPage = /^https?:\/\/([^/]+\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch)/i.test(tab.url || "");
+    const isVideoPage = /^https?:\/\/([^/]+\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|t\/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch)/i.test(tab.url || "");
     if (isVideoPage && !items.some((x) => x.url === tab.url)) {
       items.unshift({
         url: tab.url,
