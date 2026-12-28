@@ -59,6 +59,20 @@ Dưới đây là các dự án mã nguồn mở tiêu biểu liên quan đến 
 - **Điểm cần rút kinh nghiệm:**
   - Cần parse chuẩn RFC 5987 `Content-Disposition` sau chuỗi redirect để tránh lỗi tên file; cẩn thận lỗi MV3 Service Worker `contextMenus` (`duplicate id`) và state trong RAM bị mất khi SW ngủ; ưu tiên Native Messaging thay cho cổng HTTP `127.0.0.1` không xác thực.
 
+## 8. Cyberdrop-DL (`Cyberdrop-DL/cyberdrop-dl`)
+- **Ngôn ngữ:** Python (async/`aiohttp`, tối thiểu Python 3.12), license GPL-3.0.
+- **Vai trò:** Bulk downloader chuyên bắt link/album từ hàng chục file-host (bunkr, cyberdrop, gofile, mega, pixeldrain, reddit, twitter...), không phải trình tải đa năng kiểu IDM.
+- **Kiến trúc crawler-per-site:** mỗi site là 1 class trong `crawlers/`, kế thừa `Crawler(ABC)`. `__init_subclass__` tự đăng ký class vào `Registry` ngay khi định nghĩa (không cần sửa file trung tâm khi thêm site mới), và assert bắt buộc khai báo `PRIMARY_URL`, `DOMAIN`, `SUPPORTED_DOMAINS` để fail sớm nếu thiếu cấu hình. Mỗi crawler tự khai báo `rate_limit` riêng qua decorator `@HTTPConfig`.
+- **Resume bằng HTTP Range thật sự:** file tạm `.part`; nếu tồn tại và có size > 0 thì gửi `Range: bytes=<size>-`, mở file ở chế độ append; nhận `206` thì cộng dồn size, nhận `416` thì xoá `.part` trừ khi `Content-Range: bytes */<n>` báo file đã đủ; bất kỳ response nào không phải `206` khi đang resume → xoá `.part` và tải lại từ đầu.
+- **Phát hiện tải "đứng hình"**: nếu tốc độ dưới ngưỡng `slow_speed` liên tục quá 10 giây, hoặc file `.part` không tăng dung lượng giữa 2 lần retry, thì chủ động huỷ và coi là lỗi cần retry — không chờ timeout TCP bị động.
+- **Phân loại lỗi rõ ràng để quyết định retry:** `TimeoutError`, `ConnectionResetError`, `ClientError`... map thành lỗi có cờ `retry=True`; các lỗi khác (sai Content-Type, response lỗi vĩnh viễn) raise thẳng không retry. Giới hạn số lần thử theo từng file (mặc định 2).
+- **3 lớp giới hạn đồng thời:** lock riêng theo host (tuỳ chọn) → semaphore theo domain (`concurrency_per_domain`, mặc định 5) → semaphore toàn cục (`downloads.concurrency`, mặc định 15); tách biệt với semaphore giới hạn số tác vụ *scrape* (tìm link) để một site bị chặn không làm nghẽn toàn bộ hàng đợi.
+- **Dedupe sau khi tải:** hash `xxh128` (nhanh) + tuỳ chọn `md5`/`sha256`, cache theo `(path, size)` trong SQLite để không hash lại file không đổi; dedupe chỉ chạy một lần ở cuối phiên (không realtime), so khớp theo `(hash, size)` và xoá bản trùng vào thùng rác (`send2trash`). **Điểm yếu đã xác nhận:** chọn "bản gốc" không có `ORDER BY` → không xác định (non-deterministic).
+- **Kiểm tra sau tải:** xác minh `Content-Type` của response để chặn trường hợp site trả trang HTML lỗi nhưng mã 200 OK (tưởng nhầm là file nhị phân); có danh sách "placeholder file" theo size đã biết (file thông báo đã xoá/bảo trì) để tự động phát hiện và loại bỏ.
+- **Tự dừng khi đĩa gần đầy** (`min_free_space`, mặc định 5GiB) và theo dõi dung lượng trống trước mỗi chunk ghi.
+- **Không có bất kỳ cơ chế quét virus/malware nào** — xác nhận qua toàn bộ codebase và `SECURITY.md` (chỉ là chính sách báo lỗ hổng chuẩn). Đây là khoảng trống mà ShieldDM đang nhắm tới lấp.
+- **Bài học rút ra:** Logic resume/retry/stall-detection của Cyberdrop-DL rõ ràng và dễ audit, phù hợp áp dụng trực tiếp vào core của ShieldDM (xem phần triển khai trong `src/ShieldDM`). Không có gì để học ở mảng bảo mật hậu tải — đây chính là lợi thế cạnh tranh của ShieldDM.
+
 ---
 
 ## Bảng so sánh nhanh
@@ -71,5 +85,6 @@ Dưới đây là các dự án mã nguồn mở tiêu biểu liên quan đến 
 | **Motrix** | TS (Electron) | `aria2` | Không | Không |
 | **Persepolis** | Python (Qt) | `aria2` | Không | Không |
 | **wget2** | C | Tự viết (`libwget`) | Không | Không |
+| **Cyberdrop-DL** | Python (async) | Tự viết (`aiohttp`) | Không (nhưng resume Range + stall-detect tốt) | Không |
 
 **Nhận xét chung:** Hầu hết các trình tải mã nguồn mở hiện nay đều tập trung vào **tốc độ tải** hoặc **giao diện**, nhưng **bỏ trống khâu hậu kiểm bảo mật (Post-Download Security Pipeline)** như gọi AV hệ thống, gắn chuẩn Mark of the Web hay kiểm tra hash đám mây. Đây chính là khoảng trống rất tốt để cải tiến.

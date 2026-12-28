@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    # The app and test suite rely on Windows-only APIs (Mark of the Web / Zone.Identifier
+    # ADS, Windows Defender CLI, AMSI, registry) so this must run on windows-latest.
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: |
+          dotnet restore src/ShieldDM/ShieldDM.csproj
+          dotnet restore src/ShieldDM.NativeHost/ShieldDM.NativeHost.csproj
+          dotnet restore src/ShieldDM.Tests/ShieldDM.Tests.csproj
+
+      - name: Build ShieldDM (main app)
+        run: dotnet build src/ShieldDM/ShieldDM.csproj --no-restore -c Debug
+
+      - name: Build ShieldDM.NativeHost
+        run: dotnet build src/ShieldDM.NativeHost/ShieldDM.NativeHost.csproj --no-restore -c Debug
+
+      - name: Build ShieldDM.Tests
+        run: dotnet build src/ShieldDM.Tests/ShieldDM.Tests.csproj --no-restore -c Debug
+
+      - name: Run test suite
+        run: dotnet run --project src/ShieldDM.Tests/ShieldDM.Tests.csproj --no-build -c Debug

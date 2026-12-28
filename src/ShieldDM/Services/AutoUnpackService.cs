@@ -12,11 +12,13 @@ public sealed class AutoUnpackService
     private const long MaxExtractBytesHardCap = 10L * 1024 * 1024 * 1024; // 10 GB
     private readonly AppOptions _options;
     private readonly DatabaseService _db;
+    private readonly AppPathsService _paths;
 
-    public AutoUnpackService(AppOptions options, DatabaseService db)
+    public AutoUnpackService(AppOptions options, DatabaseService db, AppPathsService? paths = null)
     {
         _options = options;
         _db = db;
+        _paths = paths ?? new AppPathsService();
     }
 
     public async Task TryUnpackIfCleanAsync(DownloadItem item, CancellationToken ct = default)
@@ -152,5 +154,9 @@ public sealed class AutoUnpackService
             });
         }
         _db.AddSecurityLog(item.Id, entry);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "Unpack", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 }

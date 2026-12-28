@@ -16,6 +16,7 @@ public sealed class HttpDownloadEngine : IDisposable
 {
     private readonly DatabaseService _db;
     private readonly AppOptions _options;
+    private readonly AppPathsService _paths;
     private readonly BandwidthLimiter _limiter;
     private readonly UrlReputationService _urlReputation;
     private readonly DohResolverService _dohResolver = new();
@@ -24,10 +25,11 @@ public sealed class HttpDownloadEngine : IDisposable
 
     public event Action<DownloadItem>? DownloadCompleted;
 
-    public HttpDownloadEngine(DatabaseService db, AppOptions options)
+    public HttpDownloadEngine(DatabaseService db, AppOptions options, AppPathsService? paths = null)
     {
         _db = db;
         _options = options;
+        _paths = paths ?? new AppPathsService();
         _limiter = new BandwidthLimiter(options);
         _urlReputation = new UrlReputationService(options);
 
@@ -384,6 +386,7 @@ public sealed class HttpDownloadEngine : IDisposable
         sendCts.CancelAfter(TimeSpan.FromSeconds(30));
         using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, sendCts.Token);
         resp.EnsureSuccessStatusCode();
+        ThrowIfDisguisedErrorPage(resp, item);
 
         await using var netStream = await resp.Content.ReadAsStreamAsync(ct);
         await using var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.Read, 65536, useAsync: true);
@@ -676,6 +679,7 @@ public sealed class HttpDownloadEngine : IDisposable
                 {
                     resp.EnsureSuccessStatusCode();
                 }
+                ThrowIfDisguisedErrorPage(resp, item);
 
                 await using var stream = await resp.Content.ReadAsStreamAsync(ct);
                 byte[] buffer = new byte[262_144]; // 256 KB buffer per segment
@@ -741,7 +745,9 @@ public sealed class HttpDownloadEngine : IDisposable
                         break;
                 }
             }
-            catch (Exception) when (!ct.IsCancellationRequested && (sources.Count > 1 || retryCount < 10))
+            catch (Exception ex) when (!ct.IsCancellationRequested
+                && (sources.Count > 1 || retryCount < 10)
+                && !(sources.Count == 1 && IsPermanentFailure(ex)))
             {
                 retryCount++;
                 lock (worker.Sync)
@@ -869,6 +875,47 @@ public sealed class HttpDownloadEngine : IDisposable
             if (!string.IsNullOrWhiteSpace(jarHeader))
                 req.Headers.TryAddWithoutValidation("Cookie", jarHeader);
         }
+    }
+
+    /// <summary>
+    /// A permanent failure (404/403/401/410/451, or a confirmed disguised error page) should not
+    /// be retried with backoff on a single-source download — doing so just wastes 10 attempts for
+    /// a result that will never change. Learned from Cyberdrop-DL's retry=True/False error
+    /// classification: errors are explicitly tagged retryable or not, instead of retrying everything.
+    /// </summary>
+    private static bool IsPermanentFailure(Exception ex)
+    {
+        if (ex is DisguisedErrorPageException) return true;
+        if (ex is HttpRequestException hre && hre.StatusCode is HttpStatusCode code)
+        {
+            return code is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+                or HttpStatusCode.Gone or (HttpStatusCode)451;
+        }
+        return false;
+    }
+
+    private sealed class DisguisedErrorPageException(string message) : Exception(message);
+
+    /// <summary>
+    /// Some hosts return HTTP 200/206 with an HTML or plain-text "file removed"/maintenance page
+    /// instead of a real error status. Without this check the engine would happily save that page
+    /// as if it were the requested binary. Mirrors Cyberdrop-DL's Content-Type validation.
+    /// </summary>
+    private static void ThrowIfDisguisedErrorPage(HttpResponseMessage resp, DownloadItem item)
+    {
+        string? mediaType = resp.Content.Headers.ContentType?.MediaType;
+        if (string.IsNullOrEmpty(mediaType)) return;
+        if (!mediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) &&
+            !mediaType.Equals("text/plain", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string ext = Path.GetExtension(item.FileName).TrimStart('.').ToLowerInvariant();
+        if (ext is "" or "html" or "htm" or "txt")
+            return;
+
+        throw new DisguisedErrorPageException(
+            $"Server returned {mediaType} instead of the expected \"{ext}\" file — likely an error/placeholder page, not the real content.");
     }
 
     private sealed record ProbeResult(
@@ -1013,6 +1060,10 @@ public sealed class HttpDownloadEngine : IDisposable
             item.SecurityLogs.Add(stamped);
         });
         _db.AddSecurityLog(item.Id, stamped);
+        ProcessLogService.Append(
+            ProcessLogService.GetOrCreateLogFile(_paths, "Downloads", item.Id.ToString(),
+                () => $"{item.FileName}_{item.Id:N}"),
+            message);
     }
 
     private static string FormatEta(double seconds)
