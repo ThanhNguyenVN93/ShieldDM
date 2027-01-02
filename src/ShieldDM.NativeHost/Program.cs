@@ -162,7 +162,17 @@ internal static class Program
     }
 
     private static readonly Regex SupportedVideoPageRegex = new(
-        @"youtube\.com/(?:watch|shorts/)|youtu\.be/|(?:^|\.)tiktok\.com/(?:@[^/]+/(?:video|photo)/\d+|t/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com/|vimeo\.com/|twitch\.tv/|bilibili\.com/|facebook\.com/(?:watch|reel|reels|share/[vr]|.*/videos)|fb\.watch",
+        @"youtube\.com/(?:watch|shorts/|live/)|youtu\.be/|" +
+        @"(?:x|twitter)\.com/[^/]+/status/\d+|" +
+        @"(?:^|\.)tiktok\.com/(?:@[^/]+/(?:video|photo)/\d+|t/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com/|" +
+        @"facebook\.com/(?:watch|reel|reels|share/[vr]|.*/videos)|fb\.watch/|" +
+        @"instagram\.com/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+|threads\.net/@[^/]+/post/[A-Za-z0-9_-]+|" +
+        @"reddit\.com/r/[^/]+/comments/[A-Za-z0-9]+|v\.redd\.it/|" +
+        @"vimeo\.com/\d+|dailymotion\.com/video/|dai\.ly/|" +
+        @"twitch\.tv/(?:videos/\d+|[^/]+/clip/)|clips\.twitch\.tv/|" +
+        @"kick\.com/[^/]+/videos/|rumble\.com/v[a-z0-9]+|streamable\.com/[a-z0-9]+|" +
+        @"bilibili\.com/video/|b23\.tv/|douyin\.com/video/|xiaohongshu\.com/(?:explore|discovery/item)/|" +
+        @"vk\.com/video|ok\.ru/video/|soundcloud\.com/[^/]+/[^/]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static string CheckPageSupport(JsonElement root)

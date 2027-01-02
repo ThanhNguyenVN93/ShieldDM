@@ -114,12 +114,40 @@
     return null;
   }
 
+  function findFeedPostPermalink(videoEl) {
+    if (!videoEl) return null;
+    const scope = videoEl.closest("article, [role='article'], shreddit-post, [data-testid='tweet']");
+    if (scope) {
+      const postPatterns = [
+        /\/[^/]+\/status\/\d+/i,
+        /\/(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+/i,
+        /\/@[^/]+\/post\/[A-Za-z0-9_-]+/i,
+        /\/r\/[^/]+\/comments\/[A-Za-z0-9]+/i,
+        /\/(?:watch|reel|videos)\b/i
+      ];
+      const links = scope.querySelectorAll("a[href]");
+      for (const a of links) {
+        const href = a.getAttribute("href");
+        if (!href) continue;
+        if (postPatterns.some((rx) => rx.test(href))) {
+          try {
+            return new URL(href, location.origin).href;
+          } catch {}
+        }
+      }
+    }
+    return null;
+  }
+
   function resolveActiveVideoUrl(fallbackTargetUrl) {
-    if (isSpecificVideoPageUrl(location.href)) {
+    if (lastCheckedPageUrl === location.href && lastCheckedPageSupported) {
       return location.href;
     }
 
     const activeVid = findActiveVideoElement();
+    const feedPermalink = findFeedPostPermalink(activeVid);
+    if (feedPermalink) return feedPermalink;
+
     if (/(?:^|\.)tiktok\.com$/i.test(location.hostname)) {
       const permalink = findTikTokPermalink(activeVid);
       if (permalink) return permalink;
@@ -332,7 +360,7 @@
 
       menu.style.display = "block";
       const targetVideoUrl = resolveActiveVideoUrl(targetUrl);
-      if (/(?:^|\.)tiktok\.com$/i.test(location.hostname) && !isSpecificVideoPageUrl(targetVideoUrl) && targetVideoUrl === location.href) {
+      if (/(?:^|\.)tiktok\.com$/i.test(location.hostname) && !lastCheckedPageSupported && targetVideoUrl === location.href) {
         renderMenu("Open video page (/@user/video/...) or use ⏺ Record", []);
         return;
       }
