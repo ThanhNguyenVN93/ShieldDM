@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ShieldDM.NativeHost;
 
@@ -93,6 +94,8 @@ internal static class Program
 
                 "getSettings" => GetSettingsResponse(),
 
+                "checkPageSupport" => CheckPageSupport(root),
+
                 "getFormats" => await GetFormatsAsync(root),
 
                 "download" => await ForwardDownloadAsync(root),
@@ -156,6 +159,33 @@ internal static class Program
             excludedSites = "localhost\n127.0.0.1\nintranet.local",
             minAutoCaptureSizeMb = 1
         });
+    }
+
+    private static readonly Regex SupportedVideoPageRegex = new(
+        @"youtube\.com/(?:watch|shorts/|live/)|youtu\.be/|" +
+        @"(?:x|twitter)\.com/[^/]+/status/\d+|" +
+        @"(?:^|\.)tiktok\.com/(?:@[^/]+/(?:video|photo)/\d+|t/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com/|" +
+        @"facebook\.com/(?:watch|reel|reels|share/[vr]|.*/videos)|fb\.watch/|" +
+        @"instagram\.com/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+|threads\.net/@[^/]+/post/[A-Za-z0-9_-]+|" +
+        @"reddit\.com/r/[^/]+/comments/[A-Za-z0-9]+|v\.redd\.it/|" +
+        @"vimeo\.com/\d+|dailymotion\.com/video/|dai\.ly/|" +
+        @"twitch\.tv/(?:videos/\d+|[^/]+/clip/)|clips\.twitch\.tv/|" +
+        @"kick\.com/[^/]+/videos/|rumble\.com/v[a-z0-9]+|streamable\.com/[a-z0-9]+|" +
+        @"bilibili\.com/video/|b23\.tv/|douyin\.com/video/|xiaohongshu\.com/(?:explore|discovery/item)/|" +
+        @"vk\.com/video|ok\.ru/video/|soundcloud\.com/[^/]+/[^/]+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string CheckPageSupport(JsonElement root)
+    {
+        string url = root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsedUri) ||
+            (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+        {
+            return JsonSerializer.Serialize(new { ok = true, supported = false });
+        }
+
+        bool supported = SupportedVideoPageRegex.IsMatch(url);
+        return JsonSerializer.Serialize(new { ok = true, supported });
     }
 
     private static async Task<string> ForwardDownloadAsync(JsonElement root)

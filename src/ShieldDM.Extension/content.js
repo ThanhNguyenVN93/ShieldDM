@@ -13,9 +13,9 @@
     true
   );
 
-  function isSpecificVideoPageUrl(url) {
-    return /youtube\.com\/(?:watch|shorts\/)|youtu\.be\/|(?:^|\.)tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|t\/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch/i.test(url || "");
-  }
+  // Track SPA page URLs already queried against NativeHost
+  let lastCheckedPageUrl = "";
+  let lastCheckedPageSupported = false;
 
   function findActiveVideoElement() {
     const videos = Array.from(document.querySelectorAll("video"));
@@ -114,12 +114,40 @@
     return null;
   }
 
+  function findFeedPostPermalink(videoEl) {
+    if (!videoEl) return null;
+    const scope = videoEl.closest("article, [role='article'], shreddit-post, [data-testid='tweet']");
+    if (scope) {
+      const postPatterns = [
+        /\/[^/]+\/status\/\d+/i,
+        /\/(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+/i,
+        /\/@[^/]+\/post\/[A-Za-z0-9_-]+/i,
+        /\/r\/[^/]+\/comments\/[A-Za-z0-9]+/i,
+        /\/(?:watch|reel|videos)\b/i
+      ];
+      const links = scope.querySelectorAll("a[href]");
+      for (const a of links) {
+        const href = a.getAttribute("href");
+        if (!href) continue;
+        if (postPatterns.some((rx) => rx.test(href))) {
+          try {
+            return new URL(href, location.origin).href;
+          } catch {}
+        }
+      }
+    }
+    return null;
+  }
+
   function resolveActiveVideoUrl(fallbackTargetUrl) {
-    if (isSpecificVideoPageUrl(location.href)) {
+    if (lastCheckedPageUrl === location.href && lastCheckedPageSupported) {
       return location.href;
     }
 
     const activeVid = findActiveVideoElement();
+    const feedPermalink = findFeedPostPermalink(activeVid);
+    if (feedPermalink) return feedPermalink;
+
     if (/(?:^|\.)tiktok\.com$/i.test(location.hostname)) {
       const permalink = findTikTokPermalink(activeVid);
       if (permalink) return permalink;
@@ -244,9 +272,7 @@
       menu.style.display = "none";
       btn.textContent = "⏳ Sending...";
       const sendUrl = resolveActiveVideoUrl(targetUrl);
-      const baseTitle = (cachedFormats?.title || document.title || "video")
-        .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
-        .trim();
+      const baseTitle = (cachedFormats?.title || document.title || "video").trim();
       const ext = opt?.ext || "mp4";
 
       try {
@@ -334,7 +360,7 @@
 
       menu.style.display = "block";
       const targetVideoUrl = resolveActiveVideoUrl(targetUrl);
-      if (/(?:^|\.)tiktok\.com$/i.test(location.hostname) && !isSpecificVideoPageUrl(targetVideoUrl) && targetVideoUrl === location.href) {
+      if (/(?:^|\.)tiktok\.com$/i.test(location.hostname) && !lastCheckedPageSupported && targetVideoUrl === location.href) {
         renderMenu("Open video page (/@user/video/...) or use ⏺ Record", []);
         return;
       }
@@ -432,7 +458,6 @@
           const blob = new Blob(recChunks, { type: mimeType || "video/webm" });
           const blobUrl = URL.createObjectURL(blob);
           const cleanTitle = (document.title || "recorded_video")
-            .replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "")
             .replace(/[<>:"/\\|?*]+/g, "_")
             .trim();
 
@@ -483,15 +508,9 @@
     }
   });
 
-  // Also detect <video> elements and SPA video pages (e.g. YouTube, Facebook Reels)
-  const isKnownVideoPage = () => isSpecificVideoPageUrl(location.href);
-
+  // Detect <video> elements and supported media pages via NativeHost
   const checkVideoElement = () => {
     if (floatingBtnInjected) return;
-    if (isKnownVideoPage()) {
-      injectFloatingButton(location.href);
-      return;
-    }
     const videos = document.querySelectorAll("video");
     for (const vid of videos) {
       if (vid.currentSrc || vid.src || vid.readyState > 0) {
@@ -499,6 +518,26 @@
         return;
       }
     }
+
+    const currentUrl = location.href;
+    if (currentUrl === lastCheckedPageUrl) {
+      if (lastCheckedPageSupported) {
+        injectFloatingButton(currentUrl);
+      }
+      return;
+    }
+
+    lastCheckedPageUrl = currentUrl;
+    lastCheckedPageSupported = false;
+    try {
+      chrome.runtime.sendMessage({ type: "check_page_support", url: currentUrl }, (res) => {
+        if (chrome.runtime.lastError) return;
+        if (res?.supported && location.href === currentUrl && !floatingBtnInjected) {
+          lastCheckedPageSupported = true;
+          injectFloatingButton(currentUrl);
+        }
+      });
+    } catch {}
   };
   setTimeout(checkVideoElement, 1200);
   document.addEventListener("loadedmetadata", checkVideoElement, true);
