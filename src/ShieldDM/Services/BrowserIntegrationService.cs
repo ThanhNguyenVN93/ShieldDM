@@ -64,9 +64,20 @@ public sealed class BrowserIntegrationService
         return candidates.FirstOrDefault(File.Exists);
     }
 
+    private static readonly string[] StoreExtensionIds =
+    {
+        "oiahbiipeggjdjioknnmnoogfclhniii", // Microsoft Edge Add-ons
+        "bdcbgblmpfhcainimbfbplckjbohgjem"  // Chrome Web Store
+    };
+
     private static void WriteChromiumManifest(string manifestPath, string hostExePath, string? extensionId)
     {
         var originsSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var storeId in StoreExtensionIds)
+        {
+            originsSet.Add($"chrome-extension://{storeId}/");
+        }
+
         if (!string.IsNullOrWhiteSpace(extensionId))
         {
             originsSet.Add($"chrome-extension://{extensionId.Trim()}/");
