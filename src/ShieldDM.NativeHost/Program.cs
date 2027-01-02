@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ShieldDM.NativeHost;
 
@@ -93,6 +94,8 @@ internal static class Program
 
                 "getSettings" => GetSettingsResponse(),
 
+                "checkPageSupport" => CheckPageSupport(root),
+
                 "getFormats" => await GetFormatsAsync(root),
 
                 "download" => await ForwardDownloadAsync(root),
@@ -156,6 +159,23 @@ internal static class Program
             excludedSites = "localhost\n127.0.0.1\nintranet.local",
             minAutoCaptureSizeMb = 1
         });
+    }
+
+    private static readonly Regex SupportedVideoPageRegex = new(
+        @"youtube\.com/(?:watch|shorts/)|youtu\.be/|(?:^|\.)tiktok\.com/(?:@[^/]+/(?:video|photo)/\d+|t/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com/|vimeo\.com/|twitch\.tv/|bilibili\.com/|facebook\.com/(?:watch|reel|reels|share/[vr]|.*/videos)|fb\.watch",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string CheckPageSupport(JsonElement root)
+    {
+        string url = root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsedUri) ||
+            (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+        {
+            return JsonSerializer.Serialize(new { ok = true, supported = false });
+        }
+
+        bool supported = SupportedVideoPageRegex.IsMatch(url);
+        return JsonSerializer.Serialize(new { ok = true, supported });
     }
 
     private static async Task<string> ForwardDownloadAsync(JsonElement root)

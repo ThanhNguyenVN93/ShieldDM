@@ -372,18 +372,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === "check_page_support") {
+    (async () => {
+      const res = await sendNative({ action: "checkPageSupport", url: msg.url });
+      sendResponse(res);
+    })();
+    return true;
+  }
+
   if (msg?.type === "get_tab_media") {
     (async () => {
       await settingsReady;
-      const [ping, media] = await Promise.all([
+      const [ping, media, pageSupport] = await Promise.all([
         sendNative({ action: "ping" }),
-        loadTabMedia(msg.tabId)
+        loadTabMedia(msg.tabId),
+        msg.url ? sendNative({ action: "checkPageSupport", url: msg.url }) : Promise.resolve({ supported: false })
       ]);
       sendResponse({
         ok: true,
         nativeOk: Boolean(ping?.ok),
         appRunning: Boolean(ping?.appRunning),
         captureEnabled: settings.enabled,
+        pageSupported: Boolean(pageSupport?.supported),
         media
       });
     })();
