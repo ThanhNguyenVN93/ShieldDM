@@ -20,3 +20,10 @@ Thư mục này tổng hợp các tài liệu kỹ thuật về kiến trúc c�
    - Case Study phân tích kiến trúc đóng gói và Browser Extension (MSE Hook, fMP4 Muxer, Native Messaging) của AVLDownloadMaster.
 6. **[06-shielddm-full-spec.md](./06-shielddm-full-spec.md)**
    - Tài liệu đặc tả đầy đủ cho **ShieldDM**: giao diện IDM Classic, lõi HTTP/Torrent, lá chắn hậu kiểm AV, Extension bắt link/video, các tính năng mở rộng từ mã nguồn mở, lưu trữ trong thư mục ẩn `.shielddm\`, ma trận Fallback bắt buộc, và kỹ thuật Production Hardening.
+
+## Tải về & Tích hợp trình duyệt (ShieldDM)
+
+- **Ứng dụng Windows (Installer / Portable)**: [GitHub Releases](https://github.com/ThanhNguyenVN93/ShieldDM/releases/latest)
+- **Extension chính thức**:
+  - [Chrome Web Store](https://chromewebstore.google.com/detail/bdcbgblmpfhcainimbfbplckjbohgjem)
+  - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oiahbiipeggjdjioknnmnoogfclhniii)
