@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) return;
 
-  chrome.runtime.sendMessage({ type: "get_tab_media", tabId: tab.id }, (resp) => {
+  chrome.runtime.sendMessage({ type: "get_tab_media", tabId: tab.id, url: tab.url }, (resp) => {
     if (chrome.runtime.lastError || !resp || !resp.ok) {
       hostStatus.textContent = "Disconnected";
       hostStatus.className = "status warn";
@@ -24,11 +24,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const items = [...(resp.media || [])];
-    const isVideoPage = /^https?:\/\/([^/]+\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|t\/[A-Za-z0-9]+)|(?:vm|vt)\.tiktok\.com\/|vimeo\.com\/|twitch\.tv\/|bilibili\.com\/|facebook\.com\/(?:watch|reel|reels|share\/[vr]|.*\/videos)|fb\.watch)/i.test(tab.url || "");
-    if (isVideoPage && !items.some((x) => x.url === tab.url)) {
+    if (resp.pageSupported && tab.url && !items.some((x) => x.url === tab.url)) {
       items.unshift({
         url: tab.url,
-        type: "YT-DLP",
+        type: "STREAM",
         label: tab.title || tab.url
       });
     }
@@ -64,8 +63,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           {
             type: "send_download",
             url: item.url,
-            fileName: item.type === "YT-DLP" && item.label
-              ? item.label.replace(/\s*(?:-\s*YouTube|\|\s*Facebook)$/i, "").trim() + ".mp4"
+            fileName: item.type === "STREAM" && item.label
+              ? item.label.trim() + ".mp4"
               : undefined,
             referrer: tab.url,
             category: "Video"
