@@ -12,6 +12,10 @@ namespace ShieldDM.Services;
 public sealed class BrowserIntegrationService
 {
     public const string HostName = "com.shielddm.native";
+    public const string ChromeExtensionId = "bdcbgblmpfhcainimbfbplckjbohgjem";
+    public const string EdgeExtensionId = "oiahbiipeggjdjioknnmnoogfclhniii";
+    private const string ChromeUpdateUrl = "https://clients2.google.com/service/update2/crx";
+    private const string EdgeUpdateUrl = "https://edge.microsoft.com/extensionwebstorebase/v1/crx";
     private readonly AppPathsService _paths;
 
     public BrowserIntegrationService(AppPathsService paths)
@@ -35,11 +39,15 @@ public sealed class BrowserIntegrationService
             WriteChromiumManifest(chromiumManifestPath, hostExe, chromeExtensionId);
             SetRegistryKey(@"Software\Google\Chrome\NativeMessagingHosts\" + HostName, chromiumManifestPath);
             SetRegistryKey(@"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName, chromiumManifestPath);
+            SetRegistryValue($@"Software\Google\Chrome\Extensions\{ChromeExtensionId}", "update_url", ChromeUpdateUrl);
+            SetRegistryValue($@"Software\Microsoft\Edge\Extensions\{EdgeExtensionId}", "update_url", EdgeUpdateUrl);
         }
         else
         {
             DeleteRegistryKey(@"Software\Google\Chrome\NativeMessagingHosts\" + HostName);
             DeleteRegistryKey(@"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName);
+            DeleteRegistryKey($@"Software\Google\Chrome\Extensions\{ChromeExtensionId}");
+            DeleteRegistryKey($@"Software\Microsoft\Edge\Extensions\{EdgeExtensionId}");
         }
 
         if (options.IntegrateFirefox)
@@ -66,8 +74,8 @@ public sealed class BrowserIntegrationService
 
     private static readonly string[] StoreExtensionIds =
     {
-        "oiahbiipeggjdjioknnmnoogfclhniii", // Microsoft Edge Add-ons
-        "bdcbgblmpfhcainimbfbplckjbohgjem"  // Chrome Web Store
+        EdgeExtensionId,
+        ChromeExtensionId
     };
 
     private static void WriteChromiumManifest(string manifestPath, string hostExePath, string? extensionId)
@@ -207,10 +215,16 @@ public sealed class BrowserIntegrationService
     [SupportedOSPlatform("windows")]
     private static void SetRegistryKey(string subKey, string manifestPath)
     {
+        SetRegistryValue(subKey, null, manifestPath);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void SetRegistryValue(string subKey, string? valueName, string value)
+    {
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(subKey);
-            key?.SetValue(null, manifestPath);
+            key?.SetValue(valueName, value);
         }
         catch
         {

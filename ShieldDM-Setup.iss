@@ -2,7 +2,7 @@
 ; Compile with: iscc.exe ShieldDM-Setup.iss (after running .\publish-release.ps1)
 
 #define MyAppName "ShieldDM"
-#define MyAppVersion "1.0.11"
+#define MyAppVersion "1.0.12"
 #define MyAppPublisher "ShieldDM"
 #define MyAppExeName "ShieldDM.exe"
 
@@ -44,10 +44,12 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 ; Optional Startup
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ShieldDM"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: startup
 
-; Clean up Native Messaging keys on uninstall (ShieldDM writes manifest paths at first launch)
+; Clean up Native Messaging & External Extension keys on uninstall (ShieldDM writes paths at first launch)
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.shielddm.native"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.shielddm.native"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.shielddm.native"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Google\Chrome\Extensions\bdcbgblmpfhcainimbfbplckjbohgjem"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\Extensions\oiahbiipeggjdjioknnmnoogfclhniii"; Flags: uninsdeletekey
 
 ; Register ShieldDM in Windows "Open with" for .torrent files
 Root: HKCU; Subkey: "Software\Classes\.torrent\OpenWithProgids"; ValueType: string; ValueName: "ShieldDM.Torrent"; ValueData: ""; Flags: uninsdeletevalue
